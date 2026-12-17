@@ -64,12 +64,35 @@ test('signup and returning login preserve identity, consume codes and revoke ses
       storedID = entry.id;
       assert.equal(entry.bytes, original.length);
       assert.equal(entry.digest, createHash('sha256').update(original).digest('hex'));
+      const previews=await Promise.all(Array.from({length:6},async()=>{
+        const preview=await fetch(localFiles+'/'+storedID+'/preview',{headers:{cookie}});
+        assert.equal(preview.status,200);
+        assert.equal(preview.headers.get('content-type'),'image/jpeg');
+        return Buffer.from(await preview.arrayBuffer()).length;
+      }));
+      assert.ok(previews.every(size=>size>0));
       const retry = await upload();
       assert.equal(retry.status, 200);
       assert.equal((await retry.json()).id, storedID);
     } else {
       const list = await (await fetch(localFiles, { headers: { cookie } })).json();
       assert.deepEqual(list.files.map(f => f.id), [storedID]);
+      assert.ok(list.sessions.some(s=>s.current));
+      assert.ok(list.sessions.every(s=>!('token' in s)));
+      const headers = {cookie,'X-Veil-Account':userID};
+      const create = await fetch(localFiles+'/folders',{method:'POST',headers:{...headers,'X-Veil-Name':'Trips'}});
+      assert.equal(create.status,201);
+      const folder = (await create.json()).id;
+      const edit = (action, extra={})=>fetch(localFiles+'/'+storedID+'/'+action,{method:'POST',headers:{...headers,...extra}});
+      assert.equal((await edit('move',{'X-Veil-Folder':folder})).status,200);
+      const catalogue=async()=> (await fetch(localFiles,{headers})).json();
+      assert.equal((await catalogue()).files[0].folderId,folder);
+      assert.equal((await edit('trash')).status,200);
+      assert.equal((await catalogue()).files.length,0);
+      assert.equal((await catalogue()).trash[0].id,storedID);
+      assert.equal((await fetch(localFiles+'/'+storedID,{headers})).status,404);
+      assert.equal((await edit('restore')).status,200);
+      assert.equal((await catalogue()).files[0].folderId,folder);
       const reopened = await fetch(localFiles + '/' + storedID, { headers: { cookie } });
       assert.equal(reopened.status, 200);
       assert.deepEqual(Buffer.from(await reopened.arrayBuffer()), original);
@@ -88,5 +111,8 @@ test('signup and returning login preserve identity, consume codes and revoke ses
   const headers = { cookie: otherCookie };
   assert.deepEqual((await (await fetch(localFiles, { headers })).json()).files, []);
   assert.equal((await fetch(localFiles + '/' + storedID, { headers })).status, 404);
+  const otherID=(await (await fetch(auth+'get-session',{headers})).json()).user.id;
+  for(const action of ['trash','restore','move'])
+    assert.equal((await fetch(localFiles+'/'+storedID+'/'+action,{method:'POST',headers:{...headers,'X-Veil-Account':otherID}})).status,404);
   assert.equal((await post('sign-out', {}, headers)).status, 200);
 });

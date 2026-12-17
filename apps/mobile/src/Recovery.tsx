@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
+import { Back } from './Chrome';
 import { Action } from './Action';
 import { usePalette } from './theme';
 
@@ -31,6 +32,6 @@ export function Recovery({ back }: { back: () => void }) {
     {recovery.pick && <Action label="Select test pair from Photos" disabled={busy} onPress={() => run(() => recovery.pick!())} />}
     <Action label="Verify staged originals" disabled={busy} onPress={() => run(() => recovery.verify())} />
     {!!report && <Text selectable accessibilityLiveRegion="polite" style={{ color: p.text }}>{report}</Text>}
-    <Action label="Back" onPress={back} />
+    <Back onPress={back} />
   </ScrollView>;
 }

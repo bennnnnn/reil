@@ -3,25 +3,20 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import * as Picker from 'expo-document-picker';
 import * as Media from 'expo-image-picker';
 import { Directory, File, Paths } from 'expo-file-system';
-import { fetch as nativeFetch } from 'expo/fetch';
-import Svg, { Path } from 'react-native-svg';
+import { Settings } from './Settings';
+import { Transfers, type Job } from './Transfers';
+import { Row, Sheet, byteSize } from './LibraryControls';
 import { auth } from './auth';
 import { Action } from './Action';
 import { TextAction } from './Account';
-import { Gallery, endpoint, type Stored } from './Gallery';
-import { Header, Icon, type Glyph } from './Chrome';
+import { Gallery } from './Gallery';
+import { endpoint, type Stored } from './libraryModel';
+import { Back, Header, Icon, type Glyph } from './Chrome';
 import { usePalette } from './theme';
 
 type Folder = { id: string; name: string };
 type Asset = Picker.DocumentPickerAsset;
 const limit = 20 * 1024 * 1024;
-const bytesLabel = (n: number) =>
-  n < 1024
-    ? n + ' B'
-    : n < 1048576
-      ? (n / 1024).toFixed(1) + ' KiB'
-      : (n / 1048576).toFixed(1) + ' MiB';
-
 function discardCopies(assets: Asset[]) {
   const root = Paths.cache.uri.replace(/\/$/, '') + '/';
   for (const asset of assets) {
@@ -56,13 +51,20 @@ export function LocalLibrary({
   const [folder, setFolder] = useState<Folder | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [folderName, setFolderName] = useState('');
+  const [folderForm, setFolderForm] = useState(false);
   const [options, setOptions] = useState(false);
   const [credential, setCredential] = useState('');
   const [files, setFiles] = useState<Stored[] | null>(null);
   const [picked, setPicked] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [progress, setProgress] = useState('');
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [transfers, setTransfers] = useState(false);
+  const [trash, setTrash] = useState<Stored[]>([]);
+  const [sessions, setSessions] = useState<{ current: boolean; createdAt: string }[]>([]);
+  const [source, setSource] = useState<'Photos & videos' | 'Choose files'>('Choose files');
+  const controller = useRef<AbortController | null>(null);
+  const target = useRef<string | null>(null);
   const copies = useRef<Asset[]>([]);
   const owner = useRef('');
   const working = useRef(false);
@@ -75,6 +77,8 @@ export function LocalLibrary({
     if (alive.current) {
       setCredential(cookie);
       setFiles(data.files);
+      setTrash(data.trash ?? []);
+      setSessions(data.sessions ?? []);
       setFolders(data.folders || []);
     }
   }
@@ -99,6 +103,7 @@ export function LocalLibrary({
     });
     return () => {
       alive.current = false;
+      controller.current?.abort();
       discardCopies(copies.current);
     };
   }, []);
@@ -106,7 +111,7 @@ export function LocalLibrary({
     if (working.current) return;
     working.current = true;
     setBusy(true);
-    setProgress('');
+
     setError('');
     try {
       const session = await auth!.getSession();
@@ -150,6 +155,7 @@ export function LocalLibrary({
       discardCopies(copies.current);
       copies.current = selected;
       setPicked(selected);
+      setSource(photos ? 'Photos & videos' : 'Choose files');
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t open Files.');
     } finally {
@@ -157,112 +163,156 @@ export function LocalLibrary({
       if (alive.current) setBusy(false);
     }
   }
-  async function upload() {
+  async function mutate(
+    id: string,
+    action: 'move' | 'trash' | 'restore',
+    destination?: string | null,
+  ) {
+    const session = await auth!.getSession();
+    if (session.data?.user.email !== email) throw new Error('Your session changed.');
+    const r = await fetch(endpoint + '/' + id + '/' + action, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: {
+        Cookie: await auth!.getCookie(),
+        'X-Veil-Account': session.data.user.id,
+        ...(destination ? { 'X-Veil-Folder': destination } : {}),
+      },
+    });
+    if (!r.ok) throw new Error('Couldn’t update the file. Try again.');
+    await list();
+  }
+  function updateJob(uri: string, patch: Partial<Job>) {
+    if (alive.current)
+      setJobs((previous) => previous.map((j) => (j.uri === uri ? { ...j, ...patch } : j)));
+  }
+  async function upload(retry = false) {
     if (working.current || !copies.current.length) return;
     working.current = true;
     setBusy(true);
     setError('');
-    const count = copies.current.length;
+    const abort = new AbortController();
+    controller.current = abort;
+    if (!retry) {
+      target.current = folder?.id ?? null;
+      setJobs(
+        copies.current.map((a) => ({
+          uri: a.uri,
+          name: a.name,
+          bytes: a.size ?? new File(a.uri).size,
+          sent: 0,
+          state: 'Queued',
+        })),
+      );
+    }
+    setPicked([]);
+    setTransfers(false);
+    setScreen('Home');
+    let current = '';
     try {
-      for (const asset of [...copies.current]) {
-        if (!alive.current) return;
-        setProgress('Uploading ' + asset.name + '…');
-        const cookie = await auth!.getCookie();
-        const r = await nativeFetch(endpoint, {
-          method: 'POST',
-          credentials: 'omit',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'X-Veil-Name': encodeURIComponent(asset.name),
-            'X-Veil-Account': owner.current,
-            ...(folder ? { 'X-Veil-Folder': folder.id } : {}),
-            Cookie: cookie,
-          },
-          body: new File(asset.uri),
-        });
-        if (!r.ok)
-          throw new Error(
-            r.status === 413 ? 'Choose files up to 20 MiB each.' : 'Upload interrupted. Try again.',
+      for (const a of [...copies.current]) {
+        current = a.uri;
+        updateJob(current, { state: 'Uploading', sent: 0 });
+        const file = new File(a.uri);
+        const result = await file
+          .createUploadTask(endpoint, {
+            sessionType: 'foreground',
+            signal: abort.signal,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              Cookie: await auth!.getCookie(),
+              'X-Veil-Name': encodeURIComponent(a.name),
+              'X-Veil-Account': owner.current,
+              ...(target.current ? { 'X-Veil-Folder': target.current } : {}),
+            },
+            onProgress: ({ bytesSent, totalBytes }) =>
+              updateJob(a.uri, {
+                sent: Math.min(bytesSent, a.size ?? totalBytes),
+                state: bytesSent >= totalBytes ? 'Saving' : 'Uploading',
+              }),
+          })
+          .uploadAsync();
+        if (result.status !== 200 && result.status !== 201) throw new Error('Upload interrupted.');
+        const stored: Stored = JSON.parse(result.body);
+        updateJob(current, { sent: stored.bytes, state: 'Saved locally' });
+        copies.current = copies.current.filter((x) => x !== a);
+        discardCopies([a]);
+        if (alive.current)
+          setFiles((old) => [stored, ...(old ?? []).filter((f) => f.id !== stored.id)]);
+      }
+    } catch {
+      if (abort.signal.aborted) {
+        if (alive.current)
+          setJobs((old) =>
+            old.map((j) => (j.state === 'Saved locally' ? j : { ...j, state: 'Cancelled' })),
           );
-        const saved: Stored = await r.json();
-        copies.current = copies.current.filter((f) => f !== asset);
-        discardCopies([asset]);
-        if (alive.current) {
-          setPicked([...copies.current]);
-          setFiles((old) => [saved, ...(old || []).filter((f) => f.id !== saved.id)]);
-        }
-      }
-      if (alive.current)
-        setProgress(
-          count === 1 ? '1 file uploaded to this Mac.' : count + ' files uploaded to this Mac.',
-        );
-      await list();
-      if (alive.current) setScreen('Home');
-    } catch (e) {
-      if (alive.current) {
-        setProgress('');
-        setError(e instanceof Error ? e.message : 'Upload interrupted. Try again.');
-      }
+        discardCopies(copies.current);
+        copies.current = [];
+      } else updateJob(current, { state: 'Interrupted' });
     } finally {
+      controller.current = null;
       working.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setBusy(false);
+        void list().catch(() => setError('Couldn’t refresh your library.'));
+      }
     }
   }
-  function row(name: string, size: number, key: string) {
-    return (
-      <View key={key} style={[styles.row, { borderBottomColor: p.line }]}>
-        <View style={[styles.icon, { backgroundColor: p.soft }]}>
-          <Svg
-            width={22}
-            height={22}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={p.accent}
-            strokeWidth={1.6}
-            strokeLinejoin="round"
-          >
-            <Path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 13h6 M9 16h5" />
-          </Svg>
-        </View>
-        <Text style={{ color: p.text, flex: 1, fontSize: 16, fontWeight: '600' }}>{name}</Text>
-        <Text style={{ color: p.muted }}>{bytesLabel(size)}</Text>
-      </View>
+  function cancelTransfer() {
+    if (controller.current) {
+      controller.current.abort();
+      return;
+    }
+    setJobs((old) =>
+      old.map((j) => (j.state === 'Saved locally' ? j : { ...j, state: 'Cancelled' })),
     );
-  }
-  function nav(next: typeof screen) {
-    if (busy) return;
     discardCopies(copies.current);
     copies.current = [];
+  }
+  function nav(next: typeof screen) {
+    if (
+      (busy || (copies.current.length && jobs.some((j) => j.state === 'Interrupted'))) &&
+      next === 'Add'
+    )
+      return;
+    if (picked.length) {
+      discardCopies(copies.current);
+      copies.current = [];
+    }
     setPicked([]);
     setError('');
-    setProgress('');
+
     setOptions(false);
     if (next === 'Home' || next === 'Folders') setFolder(null);
     setScreen(next);
   }
-  async function createFolder() {
-    if (!folderName.trim() || working.current) return;
+  async function createFolder(name: string): Promise<Folder> {
+    const session = await auth!.getSession();
+    if (session.data?.user.email !== email) throw new Error('Your session changed.');
+    const r = await fetch(endpoint + '/folders', {
+      method: 'POST',
+      credentials: 'omit',
+      headers: {
+        Cookie: await auth!.getCookie(),
+        'X-Veil-Name': encodeURIComponent(name),
+        'X-Veil-Account': session.data.user.id,
+      },
+    });
+    if (!r.ok)
+      throw new Error(r.status === 409 ? 'Folder already exists.' : 'Couldn’t create the folder.');
+    const created: Folder = await r.json();
+    await list();
+    return created;
+  }
+  async function saveFolder() {
+    if (working.current || !folderName.trim()) return;
     working.current = true;
     setBusy(true);
     setError('');
     try {
-      const session = await auth!.getSession();
-      if (session.data?.user.email !== email) throw new Error('Your session changed.');
-      const r = await fetch(endpoint + '/folders', {
-        method: 'POST',
-        credentials: 'omit',
-        headers: {
-          Cookie: await auth!.getCookie(),
-          'X-Veil-Name': encodeURIComponent(folderName.trim()),
-          'X-Veil-Account': session.data.user.id,
-        },
-      });
-      if (!r.ok)
-        throw new Error(
-          r.status === 409 ? 'Folder already exists.' : 'Couldn’t create the folder.',
-        );
+      await createFolder(folderName.trim());
+      setFolderForm(false);
       setFolderName('');
-      await list();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t create the folder.');
     } finally {
@@ -271,7 +321,7 @@ export function LocalLibrary({
     }
   }
   const showSources = screen === 'Add' && !picked.length;
-  const gallery = (screen === 'Home' || showSources) && !picked.length;
+  const gallery = screen === 'Home' || screen === 'Add';
   return (
     <View style={{ flex: 1 }}>
       <View
@@ -279,33 +329,60 @@ export function LocalLibrary({
         accessibilityElementsHidden={showSources}
         importantForAccessibility={showSources ? 'no-hide-descendants' : 'auto'}
       >
-        <Header>
-          {gallery && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Folders"
-                onPress={() => nav('Folders')}
-                style={styles.headerAction}
-              >
-                <Icon name="folder" color={p.accent} size={19} />
-                <Text style={{ color: p.accent, fontWeight: '600' }}>Folders</Text>
-              </Pressable>
-              <View
-                accessible
-                accessibilityLabel="App lock unavailable"
-                style={styles.headerAction}
-              >
-                <Icon name="lock" size={19} color={p.muted} />
-              </View>
-            </>
-          )}
-        </Header>
+        {gallery && !folder && (
+          <Header>
+            {gallery && !folder && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Folders"
+                  onPress={() => nav('Folders')}
+                  style={styles.headerAction}
+                >
+                  <Icon name="folder" color={p.accent} size={19} />
+                  <Text style={{ color: p.accent, fontWeight: '600' }}>Folders</Text>
+                </Pressable>
+                <View
+                  accessible
+                  accessibilityLabel="App lock unavailable"
+                  style={styles.headerAction}
+                >
+                  <Icon name="lock" size={19} color={p.muted} />
+                </View>
+              </>
+            )}
+          </Header>
+        )}
         <View style={{ flex: 1 }}>
+          {gallery && folder && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
+              <Back label="Back to Folders" onPress={() => nav('Folders')} />
+              <Text style={[styles.title, { flex: 1, color: p.text, marginTop: 0 }]}>
+                {folder.name}
+              </Text>
+            </View>
+          )}
+          {gallery && (
+            <Transfers
+              jobs={jobs}
+              open={transfers}
+              show={() => setTransfers(true)}
+              close={() => setTransfers(false)}
+              retry={() => void upload(true)}
+              cancel={cancelTransfer}
+              clear={() => {
+                setTransfers(false);
+                setJobs([]);
+              }}
+            />
+          )}
           {gallery && files !== null && (
             <Gallery
               key={folder?.id || 'home'}
               files={files}
+              folders={folders}
+              mutate={mutate}
+              newFolder={createFolder}
               folder={folder}
               cookie={credential}
               add={() => nav('Add')}
@@ -315,78 +392,107 @@ export function LocalLibrary({
             />
           )}
           {gallery && files === null && !error && (
-            <Text style={{ padding: 18, color: p.muted }}>Loading files…</Text>
+            <Text style={{ padding: 18, color: p.muted }}>Loading your files…</Text>
           )}
           {screen === 'Settings' && (
-            <ScrollView contentContainerStyle={styles.page}>
-              <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>
-                Settings
-              </Text>
-              <Text style={{ color: p.muted }}>Account</Text>
-              <Text style={{ color: p.text, fontSize: 17 }}>{email}</Text>
-              <TextAction label="Sign out" disabled={signingOut} onPress={logout} />
-            </ScrollView>
+            <Settings
+              email={email}
+              files={files}
+              trash={trash}
+              sessions={sessions}
+              restore={(id) => mutate(id, 'restore')}
+              logout={logout}
+              home={() => nav('Home')}
+            />
           )}
           {screen === 'Folders' && (
-            <ScrollView contentContainerStyle={styles.page}>
-              <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>
-                Folders
-              </Text>
-              {folders.map((f) => (
-                <Action
-                  label={f.name}
-                  key={f.id}
-                  onPress={() => {
-                    setFolder(f);
-                    setScreen('Home');
+            <View style={{ flex: 1, paddingHorizontal: 18 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Back label="Back to Home" onPress={() => nav('Home')} />
+                <Text style={[styles.title, { flex: 1, color: p.text, marginTop: 0 }]}>
+                  Folders
+                </Text>
+                {!!folders.length && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="New folder"
+                    style={styles.headerAction}
+                    onPress={() => setFolderForm(true)}
+                  >
+                    <Icon name="plus" color={p.accent} />
+                  </Pressable>
+                )}
+              </View>
+              {files === null ? (
+                <Text style={{ color: p.muted }}>Loading your files…</Text>
+              ) : !folders.length ? (
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+                  <Text style={[styles.title, { color: p.text }]}>No folders yet</Text>
+                  <Action primary label="New folder" onPress={() => setFolderForm(true)} />
+                </View>
+              ) : (
+                <ScrollView
+                  contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingTop: 16 }}
+                >
+                  {folders.map((f) => (
+                    <Pressable
+                      key={f.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={f.name}
+                      onPress={() => {
+                        setFolder(f);
+                        setScreen('Home');
+                      }}
+                      style={{ width: '33%', alignItems: 'center', padding: 6, gap: 8 }}
+                    >
+                      <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon name="folder" size={60} color={p.accent} />
+                        <Text
+                          style={{
+                            position: 'absolute',
+                            color: p.text,
+                            top: 24,
+                            fontWeight: '600',
+                          }}
+                        >
+                          {files.filter((x) => x.folderId === f.id).length}
+                        </Text>
+                      </View>
+                      <Text style={{ color: p.text }}>{f.name}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
+              {folderForm && (
+                <Sheet
+                  title="New folder"
+                  close={() => {
+                    setFolderForm(false);
+                    setError('');
                   }}
-                />
-              ))}
-              {!folders.length && <Text style={{ color: p.muted }}>No folders yet</Text>}
-              <TextInput
-                accessibilityLabel="Folder name"
-                placeholder="Folder name"
-                placeholderTextColor={p.muted}
-                value={folderName}
-                onChangeText={setFolderName}
-                style={{
-                  color: p.text,
-                  borderColor: p.line,
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  padding: 14,
-                }}
-              />
-              <Action
-                label="Create folder"
-                primary
-                disabled={!folderName.trim() || busy}
-                onPress={() => void createFolder()}
-              />
-            </ScrollView>
-          )}
-          {screen === 'Add' && !!picked.length && (
-            <ScrollView contentContainerStyle={styles.page}>
-              <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>
-                Review selected files
-              </Text>
-              {picked.map((f) => row(f.name, f.size ?? 0, f.uri))}
-              <Action
-                primary
-                label={picked.length === 1 ? 'Upload 1 file' : 'Upload ' + picked.length + ' files'}
-                disabled={busy}
-                onPress={() => void upload()}
-              />
-              <Text style={{ color: p.muted }}>
-                Copies are saved on this Mac. Originals stay on your phone.
-              </Text>
-              <TextAction label="Cancel selection" disabled={busy} onPress={() => nav('Home')} />
-            </ScrollView>
-          )}
-          {!!progress && (
-            <Text accessibilityLiveRegion="polite" style={{ padding: 12, color: p.accent }}>
-              {progress}
-            </Text>
+                >
+                  <TextInput
+                    accessibilityLabel="Folder name"
+                    placeholder="Folder name"
+                    defaultValue={folderName} autoCorrect={false} spellCheck={false}
+                    onChangeText={setFolderName}
+                    style={{
+                      color: p.text,
+                      padding: 14,
+                      backgroundColor: p.surface,
+                      borderRadius: 12,
+                    }}
+                  />
+                  <Action
+                    label="Create folder"
+                    primary
+                    disabled={!folderName.trim() || busy}
+                    onPress={() => void saveFolder()}
+                  />
+                  {!!error && <Text style={{ color: p.danger }}>{error}</Text>}
+                </Sheet>
+              )}
+            </View>
           )}
           {!!(error || sessionError) && (
             <Text accessibilityRole="alert" style={{ padding: 12, color: p.danger }}>
@@ -409,7 +515,7 @@ export function LocalLibrary({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityState={{ selected }}
-                disabled={busy}
+                disabled={busy && label === 'Add'}
                 style={styles.tab}
                 onPress={() => nav(label)}
               >
@@ -441,6 +547,31 @@ export function LocalLibrary({
           })}
         </View>
       </View>
+      {screen === 'Add' && !!picked.length && (
+        <Sheet title={source} close={() => nav('Home')}>
+          <View
+            style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 }}
+          >
+            <Text style={{ color: p.text, fontWeight: '600' }}>{picked.length} selected</Text>
+            <Text style={{ color: p.muted }}>
+              {byteSize(picked.reduce((n, f) => n + (f.size ?? new File(f.uri).size), 0))}
+            </Text>
+          </View>
+          {picked.map((a) => (
+            <Row
+              key={a.uri}
+              icon="file"
+              label={a.name}
+              detail={byteSize(a.size ?? new File(a.uri).size)}
+              selected
+            />
+          ))}
+          <Action primary label="Add to Veil" onPress={() => void upload()} />
+          <Text style={{ color: p.muted, fontSize: 14, lineHeight: 20 }}>
+            The original stays in its current location.
+          </Text>
+        </Sheet>
+      )}
       {showSources && (
         <View
           accessibilityViewIsModal
@@ -487,7 +618,7 @@ export function LocalLibrary({
                 accessibilityRole="header"
                 style={[styles.title, { color: p.text, marginTop: 0 }]}
               >
-                Import files
+                {folder ? 'Import to ' + folder.name : 'Import files'}
               </Text>
               <Pressable
                 accessibilityRole="button"

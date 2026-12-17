@@ -13,7 +13,7 @@ createdb veil_auth_local
 npm run migrate
 ```
 
-Start Mailpit with `mailpit --listen 127.0.0.1:4383 --smtp 127.0.0.1:4382` and start the auth service with `npm start` in a separate terminal. Set `EXPO_PUBLIC_AUTH_URL=http://127.0.0.1:4381` in `apps/mobile/.env.local` before bundling the iOS simulator app. Select Create an account, enter a synthetic address ending in `@veil.test`, and open the local test inbox from the code screen or at `http://127.0.0.1:4383` on the Mac. Enter the delivered code, sign out and sign back in with the same address. Local mail stays on this Mac. Anyone with local access to this development inbox can read its test mail.
+Install FFmpeg on the local service host to generate photo and video thumbnails. Start Mailpit with `mailpit --listen 127.0.0.1:4383 --smtp 127.0.0.1:4382` and start the auth service with `npm start` in a separate terminal. Set `EXPO_PUBLIC_AUTH_URL=http://127.0.0.1:4381` in `apps/mobile/.env.local` before bundling the iOS simulator app. Select Create an account, enter a synthetic address ending in `@veil.test`, and open the local test inbox from the code screen or at `http://127.0.0.1:4383` on the Mac. Enter the delivered code, sign out and sign back in with the same address. Local mail stays on this Mac. Anyone with local access to this development inbox can read its test mail.
 
 With both processes running, `node --test test-local.mjs` verifies signup, returning login, wrong and reused codes, stable account ID and session revocation. To exercise the same account flow in the simulator, run `TEST_RUNNER_VEIL_LOCAL_AUTH=1 bash scripts/test-iphone.sh` from `apps/mobile`.
 
@@ -26,3 +26,9 @@ For the opt-in iPhone upload test, put the bundled recovery PNG and MP4 under **
 ## Internet email delivery
 
 Configure a dedicated PostgreSQL role and database via `DATABASE_URL`, a fresh `BETTER_AUTH_SECRET`, an HTTPS `BETTER_AUTH_URL`, `RESEND_API_KEY` and a verified sender in `VEIL_EMAIL_FROM`. Leave `VEIL_LOCAL_MAIL` unset. Run the migration before starting the service and build the mobile app with the HTTPS origin in `EXPO_PUBLIC_AUTH_URL`. Never place server credentials in an Expo public variable. The rate limiter uses the socket peer address. A reverse proxy shares that bucket until its trusted client-address forwarding is configured and verified. Apple and Google provider registration, live email delivery verification and production deployment are pending.
+
+### Reproduce upload progress and retry on the simulator
+
+Use the local test account and add an 18 MiB file named **Transfer sample.bin** under **On My iPhone → Veil samples**. For this test, run the local service with `PORT=4384 npm start` and run `VEIL_FIRST_UPLOAD_FAIL=1 node test-upload-link.mjs` in a second terminal. The QA link occupies port 4381, rejects the first upload of that sample, and limits subsequent large uploads to about 1.25 MB/s. It sends successful requests to the same storage service as the ordinary development build.
+
+Run `testLiveUploadProgressAndCancellation` with `TEST_RUNNER_VEIL_SHAPED_UPLOAD=1` and `TEST_RUNNER_VEIL_FIRST_UPLOAD_FAIL=1` on the dedicated test simulator. The test opens Files, retries the interrupted upload and cancels the active request. Stop the QA link and the alternate-port service after testing, then return to `npm start` on port 4381.

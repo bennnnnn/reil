@@ -1,3 +1,4 @@
+import { endpoint, kind, type Stored } from './libraryModel';
 import { useState } from 'react';
 import {
   Image,
@@ -9,19 +10,12 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { VideoView, useVideoPlayer } from 'expo-video';
+import { Viewer } from './Viewer';
+import { Row, Sheet, byteSize } from './LibraryControls';
 import { Icon, type Glyph } from './Chrome';
 import { Action } from './Action';
 import { usePalette } from './theme';
 
-export type Stored = {
-  id: string;
-  name: string;
-  bytes: number;
-  createdAt: string;
-  folderId: string | null;
-};
-export const endpoint = 'http://127.0.0.1:4381/api/local/files';
 const types = ['All', 'Photos', 'Videos', 'Files'] as const;
 const symbols: Record<(typeof types)[number], Glyph> = {
   All: 'grid',
@@ -29,12 +23,6 @@ const symbols: Record<(typeof types)[number], Glyph> = {
   Videos: 'video',
   Files: 'file',
 };
-const kind = (name: string) =>
-  /\.(png|jpe?g|heic|heif|webp|gif|avif)$/i.test(name)
-    ? 'Photos'
-    : /\.(mp4|mov|m4v|webm)$/i.test(name)
-      ? 'Videos'
-      : 'Files';
 function dateLabel(value: string) {
   const date = new Date(value),
     today = new Date(),
@@ -43,14 +31,6 @@ function dateLabel(value: string) {
   if (date.toDateString() === today.toDateString()) return 'Today';
   if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
-function Movie({ file, cookie }: { file: Stored; cookie: string }) {
-  const player = useVideoPlayer({
-    uri: endpoint + '/' + file.id,
-    headers: { Cookie: cookie },
-    contentType: 'progressive',
-  });
-  return <VideoView player={player} nativeControls style={{ height: 320, width: '100%' }} />;
 }
 function Thumb({ file, cookie }: { file: Stored; cookie: string }) {
   const p = usePalette();
@@ -82,6 +62,9 @@ function Thumb({ file, cookie }: { file: Stored; cookie: string }) {
 }
 export function Gallery({
   files,
+  folders,
+  mutate,
+  newFolder,
   cookie,
   folder,
   add,
@@ -90,6 +73,9 @@ export function Gallery({
   finishOptions,
 }: {
   files: Stored[];
+  folders: { id: string; name: string }[];
+  mutate: (id: string, action: 'move' | 'trash', dest?: string | null) => Promise<void>;
+  newFolder: (name: string) => Promise<{ id: string; name: string }>;
   cookie: string;
   folder: { id: string; name: string } | null;
   add: () => void;
@@ -111,44 +97,19 @@ export function Gallery({
       (!query.trim() || f.name.toLowerCase().includes(query.trim().toLowerCase())) &&
       (filter === 'All' || kind(f.name) === filter),
   );
+  const [date, setDate] = useState('');
+  const dates = [...new Set(shown.map((f) => dateLabel(f.createdAt)))];
   const groups = new Map<string, Stored[]>();
   for (const f of shown) {
     const key = dateLabel(f.createdAt);
+    if (date && date !== key) continue;
     groups.set(key, [...(groups.get(key) || []), f]);
   }
-  if (opened)
+  if (folder && !current.length)
     return (
-      <ScrollView contentContainerStyle={styles.panel}>
-        <Action label="Back" onPress={() => setOpened(null)} />
-        <Text style={[styles.title, { color: p.text }]}>{opened.name}</Text>
-        {kind(opened.name) === 'Videos' ? (
-          <Movie file={opened} cookie={cookie} />
-        ) : kind(opened.name) === 'Photos' ? (
-          <Image
-            source={{ uri: endpoint + '/' + opened.id, headers: { Cookie: cookie } }}
-            resizeMode="contain"
-            style={{ width: '100%', height: 360 }}
-          />
-        ) : (
-          <Icon name="file" color={p.muted} size={48} />
-        )}
-        <Text style={{ color: p.muted }}>{opened.bytes.toLocaleString()} bytes</Text>
-      </ScrollView>
-    );
-  if (options)
-    return (
-      <View style={styles.panel}>
-        <Text style={[styles.title, { color: p.text }]}>Gallery options</Text>
-        <Text style={{ color: p.muted }}>Thumbnail size</Text>
-        {['Large', 'Medium', 'Small'].map((label, i) => (
-          <Action
-            label={label}
-            key={label}
-            primary={columns === i + 2}
-            onPress={() => setColumns(i + 2)}
-          />
-        ))}
-        <Action label="Done" onPress={finishOptions} />
+      <View style={styles.empty}>
+        <Text style={[styles.title, { color: p.text }]}>Empty folder</Text>
+        <Action primary label="Add files" onPress={add} />
       </View>
     );
   if (!current.length && !query && !folder && !files.length)
@@ -167,94 +128,151 @@ export function Gallery({
     );
   const tile = Math.floor((width - 3 * (columns - 1)) / columns);
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
-      <View style={styles.controls}>
-        {folder && <Text style={[styles.title, { color: p.text }]}>{folder.name}</Text>}
-        <View style={styles.searchRow}>
-          <View style={[styles.search, { backgroundColor: p.surface, borderColor: p.line }]}>
-            <Icon name="search" color={p.muted} size={19} />
-            <TextInput
-              accessibilityLabel="Search all files"
-              placeholder="Search all files"
-              placeholderTextColor={p.muted}
-              value={query}
-              onChangeText={setQuery}
-              style={{ flex: 1, fontSize: 16, letterSpacing: 0, color: p.text }}
-            />
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Gallery options"
-            onPress={openOptions}
-            style={[styles.option, { backgroundColor: p.surface, borderColor: p.line }]}
-          >
-            <Icon name="layout" color={p.muted} />
-          </Pressable>
-        </View>
-        <View style={styles.filters}>
-          {types.map((t) => (
-            <Pressable
-              key={t}
-              accessibilityRole="button"
-              accessibilityState={{ selected: filter === t }}
-              onPress={() => setFilter(t)}
-              style={[
-                styles.chip,
-                {
-                  borderColor: filter === t ? p.accent : 'transparent',
-                  backgroundColor: filter === t ? p.soft : 'transparent',
-                },
-              ]}
-            >
-              <Icon name={symbols[t]} color={filter === t ? p.accent : p.muted} size={16} />
-              <Text
-                style={{
-                  color: filter === t ? p.accent : p.muted,
-                  fontWeight: filter === t ? '600' : '400',
-                }}
-              >
-                {t}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+    <>
+      <ScrollView keyboardShouldPersistTaps="handled">
         {!folder && (
-          <Text style={{ color: p.muted, fontSize: 14 }}>
-            {query
-              ? 'Search results include Home and folders.'
-              : 'Home shows unfiled items. Search includes folders.'}
+          <View style={styles.controls}>
+            <View style={styles.searchRow}>
+              <View style={[styles.search, { backgroundColor: p.surface, borderColor: p.line }]}>
+                <Icon name="search" color={p.muted} size={19} />
+                <TextInput
+                  accessibilityLabel="Search all files"
+                  placeholder="Search all files"
+                  placeholderTextColor={p.muted}
+                  value={query}
+                  onChangeText={setQuery}
+                  style={{ flex: 1, fontSize: 16, letterSpacing: 0, color: p.text }}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Gallery options"
+                onPress={openOptions}
+                style={[styles.option, { backgroundColor: p.surface, borderColor: p.line }]}
+              >
+                <Icon name="layout" color={p.muted} />
+              </Pressable>
+            </View>
+            <View style={styles.filters}>
+              {types.map((t) => (
+                <Pressable
+                  key={t}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: filter === t }}
+                  onPress={() => setFilter(t)}
+                  style={[
+                    styles.chip,
+                    {
+                      borderColor: filter === t ? p.accent : 'transparent',
+                      backgroundColor: filter === t ? p.soft : 'transparent',
+                    },
+                  ]}
+                >
+                  <Icon name={symbols[t]} color={filter === t ? p.accent : p.muted} size={16} />
+                  <Text
+                    style={{
+                      color: filter === t ? p.accent : p.muted,
+                      fontWeight: filter === t ? '600' : '400',
+                    }}
+                  >
+                    {t}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {!folder && (
+              <Text style={{ color: p.muted, fontSize: 14 }}>
+                {query
+                  ? 'Search results include Home and folders.'
+                  : 'Home shows unfiled items. Search includes folders.'}
+              </Text>
+            )}
+          </View>
+        )}
+        {Array.from(groups, ([date, items]) => (
+          <View key={date}>
+            {!folder && <Text style={[styles.date, { color: p.text }]}>{date}</Text>}
+            <View style={styles.tiles}>
+              {items.map((f) =>
+                filter === 'Files' ? (
+                  <View key={f.id} style={{ width: '100%' }}>
+                    <Row
+                      icon="file"
+                      label={f.name}
+                      detail={byteSize(f.bytes)}
+                      onPress={() => setOpened(f)}
+                    />
+                  </View>
+                ) : (
+                  <Pressable
+                    key={f.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={f.name}
+                    onPress={() => setOpened(f)}
+                    style={{ width: tile, height: tile * 1.09, backgroundColor: p.surface }}
+                  >
+                    <Thumb file={f} cookie={cookie} />
+                    {kind(f.name) === 'Videos' && (
+                      <View style={styles.badge}>
+                        <Icon name="play" size={15} color="#fff" />
+                      </View>
+                    )}
+                  </Pressable>
+                ),
+              )}
+            </View>
+          </View>
+        ))}
+        {!groups.size && (
+          <Text style={[styles.date, { color: p.muted }]}>
+            {query ? 'No matching files.' : 'No files in this view.'}
           </Text>
         )}
-      </View>
-      {Array.from(groups, ([date, items]) => (
-        <View key={date}>
-          <Text style={[styles.date, { color: p.text }]}>{date}</Text>
-          <View style={styles.tiles}>
-            {items.map((f) => (
-              <Pressable
-                key={f.id}
-                accessibilityRole="button"
-                accessibilityLabel={f.name}
-                onPress={() => setOpened(f)}
-                style={{ width: tile, height: tile * 1.09, backgroundColor: p.surface }}
-              >
-                <Thumb file={f} cookie={cookie} />
-                {kind(f.name) === 'Videos' && (
-                  <View style={styles.badge}>
-                    <Icon name="play" size={15} color="#fff" />
-                  </View>
-                )}
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ))}
-      {!groups.size && (
-        <Text style={[styles.date, { color: p.muted }]}>
-          {query ? 'No matching files.' : 'No files in this view.'}
-        </Text>
+      </ScrollView>
+      {opened && (
+        <Viewer
+          key={opened.id}
+          file={opened}
+          items={Array.from(groups.values()).flat()}
+          cookie={cookie}
+          folders={folders}
+          mutate={mutate}
+          newFolder={newFolder}
+          browse={setOpened}
+          close={() => setOpened(null)}
+        />
       )}
-    </ScrollView>
+      {options && (
+        <Sheet title="Gallery options" close={finishOptions}>
+          {filter !== 'Files' && (
+            <>
+              <Text style={{ color: p.text, fontSize: 16, fontWeight: '600' }}>Thumbnail size</Text>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {['Large', 'Medium', 'Small'].map((label, i) => (
+                  <View key={label} style={{ flex: 1 }}>
+                    <Action
+                      primary={columns === i + 2}
+                      label={label}
+                      onPress={() => setColumns(i + 2)}
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+          <Text style={{ color: p.text, fontSize: 16, fontWeight: '600' }}>Date</Text>
+          {['', ...dates].map((d) => (
+            <Row
+              key={d}
+              label={d || 'All dates'}
+              selected={date === d}
+              onPress={() => setDate(d)}
+            />
+          ))}
+          <Action primary label="Done" onPress={finishOptions} />
+        </Sheet>
+      )}
+    </>
   );
 }
 const styles = StyleSheet.create({

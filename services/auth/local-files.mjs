@@ -15,6 +15,7 @@ export async function migrateLocalFiles(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS veil_local_folder (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
     name text NOT NULL, UNIQUE(account_id,name))`);
+  await pool.query('ALTER TABLE veil_local_file ADD COLUMN IF NOT EXISTS deleted_at timestamptz');
   await pool.query(
     'ALTER TABLE veil_local_file ADD COLUMN IF NOT EXISTS folder_id uuid REFERENCES veil_local_folder(id)',
   );
@@ -45,10 +46,14 @@ function open(data, key, owner, id) {
 
 // Only the local decoder reads the original. It receives bytes on stdin and cannot open URLs or paths.
 let previewsInFlight = 0;
-async function thumbnail(data) {
-  if (previewsInFlight >= 3) throw new Error('Preview busy.');
-  previewsInFlight++;
+const previewWaiters = [];
+async function thumbnail(loadOriginal) {
+  // Reserve a decoder before loading any original bytes into memory.
+  if (previewsInFlight < 3) previewsInFlight++;
+  else await new Promise((resolve) => previewWaiters.push(resolve));
   try {
+    const data = await loadOriginal();
+    if (!data) return null;
     return await new Promise((resolve, reject) => {
       const child = spawn(
         'ffmpeg',
@@ -91,7 +96,9 @@ async function thumbnail(data) {
       child.stdin.end(data);
     });
   } finally {
-    previewsInFlight--;
+    const next = previewWaiters.shift();
+    if (next) next();
+    else previewsInFlight--;
   }
 }
 
@@ -118,18 +125,65 @@ export async function handleLocalFiles(req, res, auth, pool, key) {
       if (!result.rowCount) return respond(res, 409, { error: 'Folder already exists.' });
       return respond(res, 201, result.rows[0]);
     }
+    const action = req.url.match(/^\/api\/local\/files\/([a-f0-9-]+)\/(move|trash|restore)$/);
+    if (action && uuid.test(action[1]) && req.method === 'POST') {
+      if (req.headers['x-veil-account'] !== owner)
+        return respond(res, 403, { error: 'Your session changed.' });
+      const [, id, command] = action;
+      const params = [owner, id];
+      let assignment;
+      if (command === 'move') {
+        const folder = req.headers['x-veil-folder'] || null;
+        if (
+          folder &&
+          (!uuid.test(folder) ||
+            !(
+              await pool.query('SELECT id FROM veil_local_folder WHERE account_id=$1 AND id=$2', [
+                owner,
+                folder,
+              ])
+            ).rowCount)
+        )
+          return respond(res, 404, { error: 'Folder unavailable.' });
+        params.push(folder);
+        assignment = 'folder_id=$3';
+      } else assignment = command === 'trash' ? 'deleted_at=now()' : 'deleted_at=NULL';
+      const source = command === 'restore' ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL';
+      const result = await pool.query(
+        'UPDATE veil_local_file SET ' +
+          assignment +
+          ' WHERE account_id=$1 AND id=$2 AND ' +
+          source +
+          ' RETURNING id',
+        params,
+      );
+      return respond(
+        res,
+        result.rowCount ? 200 : 404,
+        result.rows[0] || { error: 'File unavailable.' },
+      );
+    }
     if (req.url === base && req.method === 'GET') {
       const list = await pool.query(
         'SELECT ' +
           fields +
-          ' FROM veil_local_file WHERE account_id=$1 ORDER BY created_at DESC, id',
+          ', deleted_at AS "deletedAt" FROM veil_local_file WHERE account_id=$1 ORDER BY created_at DESC, id',
         [owner],
       );
       const folders = await pool.query(
         'SELECT id,name FROM veil_local_folder WHERE account_id=$1 ORDER BY name',
         [owner],
       );
-      return respond(res, 200, { files: list.rows, folders: folders.rows });
+      const sessions = await pool.query(
+        'SELECT id=$2 AS current, "createdAt" FROM session WHERE "userId"=$1 AND "expiresAt">now() ORDER BY "createdAt" DESC',
+        [owner, session.session.id],
+      );
+      return respond(res, 200, {
+        sessions: sessions.rows,
+        files: list.rows.filter((f) => !f.deletedAt),
+        trash: list.rows.filter((f) => f.deletedAt),
+        folders: folders.rows,
+      });
     }
     if (req.url === base && req.method === 'POST') {
       if (req.headers['x-veil-account'] !== owner)
@@ -177,24 +231,30 @@ export async function handleLocalFiles(req, res, auth, pool, key) {
       const existing = await pool.query(
         'SELECT ' +
           fields +
-          ' FROM veil_local_file WHERE account_id=$1 AND name=$2 AND digest=$3 AND folder_id IS NOT DISTINCT FROM $4',
+          ' FROM veil_local_file WHERE deleted_at IS NULL AND account_id=$1 AND name=$2 AND digest=$3 AND folder_id IS NOT DISTINCT FROM $4',
         [owner, name, digest, folder],
       );
-      return respond(res, 200, existing.rows[0]);
+      return existing.rowCount
+        ? respond(res, 200, existing.rows[0])
+        : respond(res, 409, { error: 'Restore this file from Recently deleted first.' });
     }
     const preview = req.url.endsWith('/preview');
     const id = req.url.slice(base.length + 1, preview ? -8 : undefined);
     if (req.method === 'GET' && req.url.startsWith(base + '/') && uuid.test(id)) {
-      const file = (
-        await pool.query(
-          'SELECT encrypted, name FROM veil_local_file WHERE account_id=$1 AND id=$2',
-          [owner, id],
-        )
-      ).rows[0];
-      if (!file) return respond(res, 404, { error: 'File not found.' });
-      const data = open(file.encrypted, key, owner, id);
+      const loadFile = async () =>
+        (
+          await pool.query(
+            'SELECT encrypted, name FROM veil_local_file WHERE deleted_at IS NULL AND account_id=$1 AND id=$2',
+            [owner, id],
+          )
+        ).rows[0];
       if (preview) {
-        const image = await thumbnail(data);
+        const image = await thumbnail(async () => {
+          if (res.destroyed) return null;
+          const file = await loadFile();
+          return file ? open(file.encrypted, key, owner, id) : null;
+        });
+        if (!image) return respond(res, 404, { error: 'File not found.' });
         res
           .writeHead(200, {
             'Content-Type': 'image/jpeg',
@@ -204,6 +264,9 @@ export async function handleLocalFiles(req, res, auth, pool, key) {
           .end(image);
         return;
       }
+      const file = await loadFile();
+      if (!file) return respond(res, 404, { error: 'File not found.' });
+      const data = open(file.encrypted, key, owner, id);
       const ext = file.name.split('.').pop().toLowerCase();
       const mediaType = {
         mp4: 'video/mp4',
@@ -240,7 +303,9 @@ export async function handleLocalFiles(req, res, auth, pool, key) {
       return;
     }
     return respond(res, 404, { error: 'File not found.' });
-  } catch {
+  } catch (error) {
+    if (error.code === '23505')
+      return respond(res, 409, { error: 'This folder already contains that file.' });
     if (!res.headersSent) return respond(res, 503, { error: 'Local storage is unavailable.' });
     res.end();
   }

@@ -8,7 +8,7 @@ import { Action } from './src/Action';
 import { Welcome } from './src/Welcome';
 import { Account } from './src/Account';
 import { Recovery, recovery } from './src/Recovery';
-import { usePalette } from './src/theme';
+import { ThemeProvider, usePalette } from './src/theme';
 
 type Route = 'welcome' | 'signup' | 'signin' | 'recovery';
 export default function App() {
@@ -61,7 +61,7 @@ export default function App() {
   return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: p.background }}>
     <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
     {!(identity && route === 'welcome' && localMailbox) && <Header />}
-    {identity && route === 'welcome' && localMailbox ? <LocalLibrary key={identity} email={identity} logout={() => void logout()} signingOut={signingOut} sessionError={sessionError} />
+    {identity && route === 'welcome' && localMailbox ? <ThemeProvider key={identity} owner={identity}><LocalLibrary email={identity} logout={() => void logout()} signingOut={signingOut} sessionError={sessionError} /></ThemeProvider>
     : identity && route === 'welcome' ? <View style={{ flex: 1, padding: 24, gap: 12 }}>
       <Text accessibilityRole="header" style={{color:p.text,fontSize:32,fontWeight:"600"}}>Your account</Text>
       <Text style={{ color: p.muted, fontSize: 16 }}>Signed in with email</Text>

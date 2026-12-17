@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc }
+      - name: Install thumbnail decoder
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: npm ci
       - name: Verify signup, login and session revocation
         run: |
@@ -85,7 +87,8 @@ jobs:
         run: bundle exec pod install --deployment
       - working-directory: apps/mobile
         run: |
-          xcrun simctl create "Veil iPhone 16 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-26-5
+          device="$(xcrun simctl create "Veil iPhone 16 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-26-5)"
+          xcrun simctl bootstatus "$device" -b
           bash scripts/test-iphone.sh
       - uses: actions/upload-artifact@v4
         if: always()

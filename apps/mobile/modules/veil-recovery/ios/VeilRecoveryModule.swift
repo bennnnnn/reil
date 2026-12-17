@@ -10,6 +10,45 @@ public final class VeilRecoveryModule: Module {
 #if DEBUG || targetEnvironment(simulator)
     Constant("available") { true }
     Constant("openAtLaunch") { ProcessInfo.processInfo.arguments.contains("-VeilRecovery") }
+    AsyncFunction("shareLocalFile") { (id: String, name: String, cookie: String, promise: Promise) in
+      guard UUID(uuidString:id) != nil, let controller = self.appContext?.utilities?.currentViewController(),
+            let url = URL(string:"http://127.0.0.1:4381/api/local/files/" + id) else {
+        promise.reject("SHARE_UNAVAILABLE","Sharing is unavailable.")
+        return
+      }
+      let config = URLSessionConfiguration.ephemeral
+      config.httpShouldSetCookies = false
+      config.urlCache = nil
+      let session = URLSession(configuration:config)
+      var request = URLRequest(url:url)
+      request.setValue(cookie, forHTTPHeaderField:"Cookie")
+      session.dataTask(with:request) { data, response, error in
+        session.finishTasksAndInvalidate()
+        DispatchQueue.main.async {
+          guard let data, error == nil, (response as? HTTPURLResponse)?.statusCode == 200,
+                controller.viewIfLoaded?.window != nil, controller.presentedViewController == nil else {
+            promise.reject("SHARE_UNAVAILABLE","Couldn’t open sharing.")
+            return
+          }
+          let item = NSItemProvider()
+          item.suggestedName = name
+          let type = UTType(filenameExtension:(name as NSString).pathExtension) ?? .data
+          item.registerDataRepresentation(forTypeIdentifier:type.identifier, visibility:.all) { completion in
+            completion(data,nil)
+            return nil
+          }
+          let config = UIActivityItemsConfiguration(itemProviders:[item])
+          let sheet = UIActivityViewController(activityItemsConfiguration:config)
+          sheet.popoverPresentationController?.sourceView = controller.view
+          sheet.popoverPresentationController?.sourceRect = controller.view.bounds
+          sheet.completionWithItemsHandler = { _,_,_,error in
+            if error != nil { promise.reject("SHARE_FAILED","Couldn’t share the file.") }
+            else { promise.resolve(nil) }
+          }
+          controller.present(sheet,animated:true)
+        }
+      }.resume()
+    }.runOnQueue(.main)
     AsyncFunction("stage") { () -> String in
       let files = try FixturePair.names.map { name in
         guard let url = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "Fixtures.bundle") else {

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { Back } from './Chrome';
 import { Action } from './Action';
 import { auth, localMailbox } from './auth';
 import { usePalette } from './theme';
@@ -59,6 +60,11 @@ export function Account({ mode, back, signedIn }: Props) {
   const fieldStyle = [styles.field, { backgroundColor: p.surface, color: p.text, borderColor: error ? p.danger : focused ? p.accent : p.muted }];
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+      <Back disabled={busy} onPress={() => {
+        if (!sent) return back();
+        setSent(false); setCode(''); setError(''); setNotice('');
+      }}/>
+
       {sent && <View style={[styles.emblem, { backgroundColor: p.soft }]}>
         <Svg width={32} height={32} viewBox="0 0 32 32" fill="none" stroke={p.accent} strokeWidth={2}>
           <Rect x={3} y={7} width={26} height={19} rx={4}/><Path d="m4 9 10 8a3 3 0 0 0 4 0l10-8"/>
@@ -78,7 +84,7 @@ export function Account({ mode, back, signedIn }: Props) {
         editable={!busy} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         secureTextEntry autoComplete="one-time-code" textContentType="oneTimeCode" keyboardType="number-pad" maxLength={6}
         placeholder="000000" placeholderTextColor={p.muted} style={[fieldStyle, styles.code]} /> :
-        <TextInput key="email" accessibilityLabel="Email address" value={email} editable={!busy}
+        <TextInput key="email" accessibilityLabel="Email address" defaultValue={email} spellCheck={false} editable={!busy}
           onChangeText={v => { setEmail(v); setError(''); }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" returnKeyType="go"
           onSubmitEditing={() => void submit(false)} placeholder={localMailbox ? 'you@veil.test' : 'you@example.com'}
@@ -89,10 +95,6 @@ export function Account({ mode, back, signedIn }: Props) {
       <Action primary disabled={busy} label={busy ? (sent ? 'Please wait…' : 'Sending…') : sent ? 'Continue' : 'Continue with email'} onPress={() => void submit(sent)} />
       {sent && <TextAction label="Send another code" disabled={busy} onPress={() => void submit(false)} />}
       {sent && localMailbox && <TextAction label="Open local test inbox" onPress={() => void Linking.openURL('http://127.0.0.1:4383').catch(() => setError('Open the local test inbox on your Mac.'))} />}
-      <TextAction label={sent ? 'Use a different email' : 'Back'} disabled={busy} onPress={() => {
-        if (!sent) { back(); return; }
-        setSent(false); setCode(''); setError(''); setNotice('');
-      }} />
     </ScrollView>
   </KeyboardAvoidingView>;
 }

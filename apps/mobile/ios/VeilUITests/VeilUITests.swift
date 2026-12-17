@@ -87,6 +87,14 @@ final class VeilUITests: XCTestCase {
     open.tap()
   }
 
+  private func signOutFromSettings() {
+    let button = app.buttons["Sign out"]
+    for _ in 0..<6 where !button.isHittable { app.swipeUp() }
+    button.tap()
+    XCTAssertTrue(app.staticTexts["Are you sure you want to sign out?"].waitForExistence(timeout: 5))
+    app.buttons["Sign out"].firstMatch.tap()
+  }
+
   @MainActor
   func testLocalEmailSignupAndReturningLogin() async throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_LOCAL_AUTH"] == "1", "Requires the loopback test inbox and auth service.")
@@ -97,13 +105,19 @@ final class VeilUITests: XCTestCase {
       if entry == "Create an account", app.buttons["Settings"].waitForExistence(timeout: 3) {
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'mira+' AND label ENDSWITH '@veil.test'")).firstMatch.exists, "Use the dedicated test simulator with a signed-out account.")
-        app.buttons["Sign out"].tap()
+        signOutFromSettings()
       }
       XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 20))
       app.buttons[entry].tap()
       let field = app.textFields["Email address"]
       field.tap()
       field.typeText(email)
+      if (field.value as? String) != email {
+        let current = field.value as? String ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        for character in email { field.typeText(String(character)) }
+      }
+      XCTAssertEqual(field.value as? String,email)
       app.buttons["Continue with email"].tap()
       XCTAssertTrue(app.staticTexts["Check your email."].waitForExistence(timeout: 14), app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
       capture("Email verification")
@@ -131,44 +145,206 @@ final class VeilUITests: XCTestCase {
         photoCancel.tap()
         app.buttons["Files"].tap()
         chooseSampleFiles()
-        XCTAssertTrue(app.buttons["Upload 2 files"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Add to Veil"].waitForExistence(timeout: 8), app.debugDescription)
         capture("Selected local originals")
-        app.buttons["Upload 2 files"].tap()
-        XCTAssertTrue(app.staticTexts["2 files uploaded to this Mac."].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["Add to Veil"].tap()
+        let saved = app.buttons["View transfers, Saved locally"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 20), app.debugDescription)
+        saved.tap()
+        XCTAssertTrue(app.staticTexts["Transfers"].exists)
+        capture("Local transfer receipts")
+        app.buttons["Done"].tap()
         capture("Uploaded files")
       } else {
-        XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Veil clip.mp4"].exists)
-        app.buttons["Veil landscape.png"].tap()
-        XCTAssertTrue(app.staticTexts["Veil landscape.png"].exists)
-        app.buttons["Back"].tap()
-        app.buttons["Veil clip.mp4"].tap()
-        XCTAssertTrue(app.staticTexts["Veil clip.mp4"].exists)
-        app.buttons["Back"].tap()
-        app.buttons["Photos"].tap()
-        XCTAssertTrue(app.buttons["Veil landscape.png"].exists)
-        XCTAssertFalse(app.buttons["Veil clip.mp4"].exists)
-        app.buttons["All"].tap()
-        app.buttons["Gallery options"].tap()
-        app.buttons["Medium"].tap()
-        app.buttons["Large"].tap()
-        app.buttons["Done"].tap()
-        app.buttons["Folders"].tap()
-        XCTAssertTrue(app.staticTexts["No folders yet"].exists)
-        app.buttons["Home"].tap()
-        capture("Uploaded files after returning login")
+        tourUploadedLibrary()
         if ProcessInfo.processInfo.environment["VEIL_SHOW_LIBRARY"] == "1" { return }
       }
       app.buttons["Settings"].tap()
-      app.buttons["Sign out"].tap()
+      signOutFromSettings()
       XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 10))
     }
+  }
+
+  private func tourUploadedLibrary() {
+    XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Veil clip.mp4"].exists)
+    app.buttons["Veil landscape.png"].tap()
+    XCTAssertTrue(app.staticTexts["Veil landscape.png"].exists)
+    capture("Photo viewer")
+    let center=app.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+    center.tap()
+    XCTAssertTrue(app.buttons["Close viewer"].waitForNonExistence(timeout:3))
+    center.tap()
+    XCTAssertTrue(app.buttons["Close viewer"].waitForExistence(timeout:3))
+    app.buttons["Share"].tap()
+    let shareSheet=app.otherElements["ActivityListView"].firstMatch
+    XCTAssertTrue(shareSheet.waitForExistence(timeout:8),app.debugDescription)
+    capture("System sharing")
+    app.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.22)).tap()
+    XCTAssertTrue(shareSheet.waitForNonExistence(timeout:5))
+    app.buttons["More options"].tap()
+    app.buttons["About"].tap()
+    XCTAssertTrue(app.staticTexts["Date added"].exists)
+    capture("About photo")
+    app.buttons["Done"].tap()
+    app.buttons["Trash"].tap()
+    app.buttons["Cancel"].tap()
+    XCTAssertTrue(app.buttons["Share"].exists)
+    app.buttons["Close viewer"].tap()
+    app.buttons["Veil clip.mp4"].tap()
+    XCTAssertTrue(app.staticTexts["Veil clip.mp4"].exists)
+    capture("Video viewer")
+    app.buttons["Close viewer"].tap()
+    app.buttons["Photos"].tap()
+    XCTAssertTrue(app.buttons["Veil landscape.png"].exists)
+    XCTAssertFalse(app.buttons["Veil clip.mp4"].exists)
+    app.buttons["All"].tap()
+    app.buttons["Gallery options"].tap()
+    app.buttons["Medium"].tap()
+    app.buttons["Large"].tap()
+    app.buttons["Done"].tap()
+    app.buttons["Folders"].tap()
+    XCTAssertTrue(app.staticTexts["No folders yet"].exists)
+    app.buttons["Home"].tap()
+    app.buttons["Veil landscape.png"].tap()
+    app.buttons["Move to folder"].tap()
+    app.buttons["New folder"].tap()
+    app.textFields["Folder name"].tap()
+    let folderField=app.textFields["Folder name"]
+    for character in "Trips" { folderField.typeText(String(character)) }
+    XCTAssertEqual(folderField.value as? String,"Trips")
+    app.buttons["Create folder"].tap()
+    XCTAssertTrue(app.buttons["Folders"].waitForExistence(timeout: 10))
+    app.buttons["Folders"].tap()
+    app.buttons["Trips"].tap()
+    app.buttons["Veil landscape.png"].tap()
+    app.buttons["Move to folder"].tap()
+    app.buttons["Move to Home"].tap()
+    app.buttons["Home"].tap()
+    app.buttons["Veil landscape.png"].tap()
+    app.buttons["Trash"].tap()
+    app.buttons["Move to trash"].tap()
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 8))
+    app.buttons["Settings"].tap()
+    capture("Settings overview")
+    app.buttons["Recently deleted"].tap()
+    app.buttons["Restore"].tap()
+    XCTAssertTrue(app.staticTexts["No recently deleted files."].waitForExistence(timeout: 8))
+    app.buttons["Back"].tap()
+    let appearance=app.buttons["Appearance"]
+    if !appearance.isHittable { app.swipeUp() }
+    appearance.tap()
+    app.buttons["Dark"].tap()
+    app.buttons["rose"].tap()
+    capture("Appearance settings")
+    app.buttons["Light"].tap()
+    app.buttons["teal"].tap()
+    app.buttons["Done"].tap()
+    app.buttons["Home"].tap()
+    XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 8))
+    capture("Uploaded files after returning login")
+  }
+
+  func testSettingsPagesAndAppearancePersistence() throws {
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_SETTINGS_WALK"]=="1", "Requires a signed-in test account on the dedicated simulator.")
+    app.launch()
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout:10))
+    app.buttons["Settings"].tap()
+    try XCTSkipUnless(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'mira+' AND label ENDSWITH '@veil.test'")).firstMatch.exists)
+    func open(_ label:String) {
+      let target=app.buttons[label]
+      for _ in 0..<5 where !target.isHittable { app.swipeUp() }
+      target.tap()
+    }
+    for (label, content) in [("Signed-in devices","This device"),("Plan & storage","Used storage"),("On-device storage","The picker temporarily copies"),("Privacy","Your files are stored"),("Terms of service","You keep ownership")] {
+      open(label)
+      XCTAssertTrue(app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@",content)).firstMatch.waitForExistence(timeout:5))
+      app.buttons["Back"].tap()
+    }
+    open("Help")
+    for topic in ["Where copies remain","Supported files"] {
+      app.buttons[topic].tap()
+      XCTAssertTrue(app.staticTexts[topic].exists)
+      app.buttons["Back"].tap()
+    }
+    app.buttons["Back"].tap()
+    open("Sign out")
+    app.buttons["Cancel"].tap()
+    app.buttons["Home"].tap()
+    app.buttons["Settings"].tap()
+    open("Appearance")
+    app.buttons["Dark"].tap()
+    app.buttons["rose"].tap()
+    app.buttons["Done"].tap()
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout:10))
+    app.buttons["Settings"].tap()
+    open("Appearance")
+    XCTAssertTrue(app.buttons["Dark"].isSelected)
+    XCTAssertTrue(app.buttons["rose"].isSelected)
+    app.buttons["System"].tap()
+    app.buttons["teal"].tap()
+    app.buttons["Done"].tap()
+    app.buttons["Home"].tap()
+    app.buttons["Settings"].tap()
+    capture("Settings overview")
+  }
+
+  func testSignedInLibraryInteractions() throws {
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_LIBRARY_TOUR"]=="1", "Requires a populated local test account on the dedicated simulator.")
+    app.launch()
+    XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout:10))
+    app.buttons["Settings"].tap()
+    try XCTSkipUnless(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'mira+' AND label ENDSWITH '@veil.test'")).firstMatch.exists)
+    app.buttons["Home"].tap()
+    tourUploadedLibrary()
+  }
+
+  func testLiveUploadProgressAndCancellation() throws {
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_SHAPED_UPLOAD"] == "1", "Requires local test account, 18 MiB sample and bandwidth-limited loopback link.")
+    app.launch()
+    XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout:10))
+          app.buttons["Add"].tap()
+          app.buttons["Files"].tap()
+          let sample = app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH 'Transfer sample'")).firstMatch
+          if !sample.waitForExistence(timeout:2) {
+            let folder=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH 'Veil samples'")).firstMatch
+            XCTAssertTrue(folder.waitForExistence(timeout:6))
+            folder.tap()
+          }
+          XCTAssertTrue(sample.waitForExistence(timeout:8),app.debugDescription)
+          sample.tap()
+          app.buttons["Open"].tap()
+          let submit=app.buttons["Add to Veil"]
+          XCTAssertTrue(submit.waitForExistence(timeout:8))
+          capture("Selected large file")
+          submit.tap()
+          if !submit.waitForNonExistence(timeout:2) { submit.tap() }
+          if ProcessInfo.processInfo.environment["VEIL_FIRST_UPLOAD_FAIL"] == "1" {
+            let failed=app.buttons["View transfers, Upload interrupted"]
+            XCTAssertTrue(failed.waitForExistence(timeout:8))
+            failed.tap()
+            XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout:5))
+            capture("Interrupted upload")
+            app.buttons["Retry"].tap()
+          }
+          let meter = app.buttons["View transfers, Uploading"]
+          XCTAssertTrue(meter.waitForExistence(timeout:8))
+          capture("Uploading on Home")
+          meter.tap()
+          XCTAssertTrue(app.buttons["Cancel upload"].waitForExistence(timeout:5))
+          capture("Uploading bytes in Transfers")
+          app.buttons["Cancel upload"].tap()
+          XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout:8))
+          app.buttons["Done"].tap()
+          XCTAssertFalse(app.buttons["Transfer sample.bin"].exists)
   }
 
   func testProtectedPairSurvivesRelaunchAndPickerCancellation() {
     app.launchArguments = ["-VeilRecovery"]
     app.launch()
-    XCTAssertTrue(app.buttons["Stage test pair"].waitForExistence(timeout: 25))
+    XCTAssertTrue(app.buttons["Stage test pair"].waitForExistence(timeout: 120))
     app.buttons["Stage test pair"].tap()
     let report = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Local pair verified")).firstMatch
     XCTAssertTrue(report.waitForExistence(timeout: 10))
