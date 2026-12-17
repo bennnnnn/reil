@@ -49,6 +49,7 @@ jobs:
       - name: Verify signup, login and session revocation
         run: |
           export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
+          export VEIL_LOCAL_STORAGE_KEY="$(openssl rand -hex 32)"
           npm run migrate
           node server.mjs &
           service_pid=$!

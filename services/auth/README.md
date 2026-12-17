@@ -9,7 +9,7 @@ Install Node 26, PostgreSQL and Mailpit. Use a dedicated local database. From th
 ```sh
 npm ci
 createdb veil_auth_local
-(umask 077 && { echo 'BETTER_AUTH_URL=http://127.0.0.1:4381'; echo 'DATABASE_URL=postgresql:///veil_auth_local?host=/tmp'; echo 'VEIL_LOCAL_MAIL=1'; printf 'BETTER_AUTH_SECRET='; openssl rand -hex 48; } > .env)
+(umask 077 && { echo 'BETTER_AUTH_URL=http://127.0.0.1:4381'; echo 'DATABASE_URL=postgresql:///veil_auth_local?host=/tmp'; echo 'VEIL_LOCAL_MAIL=1'; printf 'BETTER_AUTH_SECRET='; openssl rand -hex 48; printf 'VEIL_LOCAL_STORAGE_KEY='; openssl rand -hex 32; } > .env)
 npm run migrate
 ```
 
@@ -17,6 +17,12 @@ Start Mailpit with `mailpit --listen 127.0.0.1:4383 --smtp 127.0.0.1:4382` and s
 
 With both processes running, `node --test test-local.mjs` verifies signup, returning login, wrong and reused codes, stable account ID and session revocation. To exercise the same account flow in the simulator, run `TEST_RUNNER_VEIL_LOCAL_AUTH=1 bash scripts/test-iphone.sh` from `apps/mobile`.
 
+## Local file uploads
+
+On the signed-in iPhone, tap **Add files**, select documents in Files and confirm the upload. The server accepts files up to 20 MiB each and stores the original bytes encrypted in local PostgreSQL. Keep the 32-byte storage key across restarts. The authenticated file list and original-download endpoints are scoped to the signed-in account. Retrying an identical upload under the same filename returns its existing entry. The development service binds to this Mac only. R2 is pending.
+
+For the opt-in iPhone upload test, put the bundled recovery PNG and MP4 under **On My iPhone → Veil samples** as **Veil landscape.png** and **Veil clip.mp4**. The test uses the native Files picker to select them and verifies their presence after signing in again.
+
 ## Internet email delivery
 
-Configure a dedicated PostgreSQL role and database via `DATABASE_URL`, a fresh `BETTER_AUTH_SECRET`, an HTTPS `BETTER_AUTH_URL`, `RESEND_API_KEY` and a verified sender in `VEIL_EMAIL_FROM`. Leave `VEIL_LOCAL_MAIL` unset. Run the migration before starting the service and build the mobile app with the HTTPS origin in `EXPO_PUBLIC_AUTH_URL`. Never place server credentials in an Expo public variable. Apple and Google provider registration, live email delivery verification and production deployment are pending.
+Configure a dedicated PostgreSQL role and database via `DATABASE_URL`, a fresh `BETTER_AUTH_SECRET`, an HTTPS `BETTER_AUTH_URL`, `RESEND_API_KEY` and a verified sender in `VEIL_EMAIL_FROM`. Leave `VEIL_LOCAL_MAIL` unset. Run the migration before starting the service and build the mobile app with the HTTPS origin in `EXPO_PUBLIC_AUTH_URL`. Never place server credentials in an Expo public variable. The rate limiter uses the socket peer address. A reverse proxy shares that bucket until its trusted client-address forwarding is configured and verified. Apple and Google provider registration, live email delivery verification and production deployment are pending.

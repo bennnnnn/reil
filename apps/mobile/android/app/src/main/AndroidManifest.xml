@@ -26,6 +26,7 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="exp+veil"/>
+        <data android:scheme="dev.veil.mobile"/>
       </intent-filter>
     </activity>
   </application>

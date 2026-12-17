@@ -60,9 +60,37 @@ final class VeilUITests: XCTestCase {
   }
 
   @MainActor
+  private func chooseSampleFiles() {
+    func item(_ prefix: String) -> XCUIElement {
+      app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
+    }
+    let folder = item("Veil samples")
+    let photo = item("Veil landscape")
+    if !photo.waitForExistence(timeout: 2) {
+      if !folder.exists {
+        let browse = app.buttons.matching(NSPredicate(format: "label ==[c] 'Browse'")).firstMatch
+        if browse.exists { browse.tap() }
+        if !folder.waitForExistence(timeout: 1) {
+          let device = item("On My iPhone")
+          if device.exists { device.tap() }
+        }
+      }
+      XCTAssertTrue(folder.waitForExistence(timeout: 5), app.debugDescription)
+      folder.tap()
+    }
+    XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
+    photo.tap()
+    item("Veil clip").tap()
+    capture("System Files selection")
+    let open = app.buttons["Open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
+    open.tap()
+  }
+
+  @MainActor
   func testLocalEmailSignupAndReturningLogin() async throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_LOCAL_AUTH"] == "1", "Requires the loopback test inbox and auth service.")
-    let email = "uitest-" + UUID().uuidString.lowercased() + "@veil.test"
+    let email = "mira+" + UUID().uuidString.prefix(8).lowercased() + "@veil.test"
     var previousID: String?
     for entry in ["Create an account", "Sign in"] {
       app.launch()
@@ -70,21 +98,35 @@ final class VeilUITests: XCTestCase {
       app.buttons[entry].tap()
       let field = app.textFields["Email address"]
       field.tap()
-      field.typeText(email + "\n")
-      XCTAssertTrue(app.staticTexts["Check your email."].waitForExistence(timeout: 10))
+      field.typeText(email)
+      app.buttons["Continue with email"].tap()
+      XCTAssertTrue(app.staticTexts["Check your email."].waitForExistence(timeout: 14), app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
       capture("Email verification")
       let (code, id) = try await readCode(for: email, excluding: previousID)
       previousID = id
-      let codeField = app.textFields["Sign-in code"]
+      let codeField = app.secureTextFields["Sign-in code"]
       codeField.tap()
       codeField.typeText(code)
       app.buttons["Continue"].tap()
-      XCTAssertTrue(app.staticTexts["Your account"].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.staticTexts["Your files"].waitForExistence(timeout: 14), app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
       XCTAssertTrue(app.staticTexts[email].exists)
       if entry == "Create an account" {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.staticTexts[email].waitForExistence(timeout: 12))
+        capture("Signed-in library after relaunch")
+        app.buttons["Add files"].tap()
+        chooseSampleFiles()
+        XCTAssertTrue(app.buttons["Upload 2 files"].waitForExistence(timeout: 8), app.debugDescription)
+        capture("Selected local originals")
+        app.buttons["Upload 2 files"].tap()
+        XCTAssertTrue(app.staticTexts["2 files uploaded to this Mac."].waitForExistence(timeout: 15), app.debugDescription)
+        capture("Uploaded files")
+      } else {
+        XCTAssertTrue(app.staticTexts["Veil landscape.png"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Veil clip.mp4"].exists)
+        capture("Uploaded files after returning login")
+        if ProcessInfo.processInfo.environment["VEIL_SHOW_LIBRARY"] == "1" { return }
       }
       app.buttons["Sign out"].tap()
       XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 10))

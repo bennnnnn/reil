@@ -1,6 +1,7 @@
 // Run only against the development database, auth service and loopback Mailpit instance.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 
 const auth = 'http://127.0.0.1:4381/api/auth/';
@@ -32,6 +33,11 @@ async function deliveredCode(email, previous) {
 test('signup and returning login preserve identity, consume codes and revoke sessions', async () => {
   const email = 'test-' + randomUUID() + '@veil.test';
   let userID, previous;
+  const originalURL = new URL('../../apps/mobile/modules/veil-recovery/ios/Fixtures.bundle/sample.png', import.meta.url);
+  const original = await readFile(originalURL);
+  const localFiles = 'http://127.0.0.1:4381/api/local/files';
+  let storedID;
+  assert.equal((await fetch(localFiles)).status, 401);
   for (let i = 0; i < 2; i++) {
     const sent = await post('email-otp/send-verification-otp', { email, type: 'sign-in' });
     assert.equal(sent.status, 200);
@@ -49,8 +55,38 @@ test('signup and returning login preserve identity, consume codes and revoke ses
     assert.equal(user.emailVerified, true);
     if (i === 0) userID = user.id;
     else assert.equal(user.id, userID);
+    if (i === 0) {
+      const headers = { cookie, 'Content-Type': 'application/octet-stream', 'X-Veil-Account': user.id, 'X-Veil-Name': 'sample.png' };
+      const upload = () => fetch(localFiles, { method: 'POST', headers, body: original });
+      const saved = await upload();
+      assert.equal(saved.status, 201);
+      const entry = await saved.json();
+      storedID = entry.id;
+      assert.equal(entry.bytes, original.length);
+      assert.equal(entry.digest, createHash('sha256').update(original).digest('hex'));
+      const retry = await upload();
+      assert.equal(retry.status, 200);
+      assert.equal((await retry.json()).id, storedID);
+    } else {
+      const list = await (await fetch(localFiles, { headers: { cookie } })).json();
+      assert.deepEqual(list.files.map(f => f.id), [storedID]);
+      const reopened = await fetch(localFiles + '/' + storedID, { headers: { cookie } });
+      assert.equal(reopened.status, 200);
+      assert.deepEqual(Buffer.from(await reopened.arrayBuffer()), original);
+    }
     assert.equal((await signIn(code)).ok, false);
     assert.equal((await post('sign-out', {}, { cookie })).status, 200);
     assert.equal(await session(), null);
+    assert.equal((await fetch(localFiles + '/' + storedID, { headers: { cookie } })).status, 401);
   }
+  const other = 'other-' + randomUUID() + '@veil.test';
+  assert.equal((await post('email-otp/send-verification-otp', { email: other, type: 'sign-in' })).status, 200);
+  const otherCode = await deliveredCode(other);
+  const otherLogin = await post('sign-in/email-otp', { email: other, otp: otherCode.code });
+  assert.equal(otherLogin.status, 200);
+  const otherCookie = otherLogin.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  const headers = { cookie: otherCookie };
+  assert.deepEqual((await (await fetch(localFiles, { headers })).json()).files, []);
+  assert.equal((await fetch(localFiles + '/' + storedID, { headers })).status, 404);
+  assert.equal((await post('sign-out', {}, headers)).status, 200);
 });

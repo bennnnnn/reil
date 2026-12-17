@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { PhotoHeading, photos } from './PhotoHeading';
 import { Action } from './Action';
 import { auth, localMailbox } from './auth';
 import { usePalette } from './theme';
@@ -63,23 +64,15 @@ export function Account({ mode, back, signedIn }: Props) {
         <Svg width={32} height={32} viewBox="0 0 32 32" fill="none" stroke={p.accent} strokeWidth={2}>
           <Rect x={3} y={7} width={26} height={19} rx={4}/><Path d="m4 9 10 8a3 3 0 0 0 4 0l10-8"/>
         </Svg></View>}
-      <Text accessibilityRole="header" style={[styles.heading, { color: p.text }]}>
-        {sent ? 'Check your email.' : mode === 'signup' ? 'Create your account.' : 'Sign in to continue'}
-      </Text>
-      {sent ? <Text style={[styles.description, { color: p.muted }]}>Enter the six-digit code for{'\n'}<Text style={{ color: p.text, fontWeight: '600' }}>{address}</Text></Text> :
-        <>
-          <View style={styles.providers}>
-            {(['Apple', 'Google'] as const).map(provider => <Action key={provider}
-              label={'Continue with ' + provider} disabled />)}
-            <Text style={{ color: p.muted, fontSize: 14, textAlign: 'center' }}>Apple and Google sign-in are unavailable.</Text>
-          </View>
-          <View style={styles.separator}><View style={[styles.rule, { backgroundColor: p.line }]} />
-            <Text style={{ color: p.muted }}>or use email</Text><View style={[styles.rule, { backgroundColor: p.line }]} /></View>
-        </>}
+      {sent ? <>
+        <Text accessibilityRole="header" style={[styles.heading, { color: p.text }]}>Check your email.</Text>
+        <Text style={[styles.description, { color: p.muted }]}>Enter the six-digit code for{'\n'}<Text style={{ color: p.text, fontWeight: '600' }}>{address}</Text></Text>
+      </> : <View style={{ marginBottom: 12 }}><PhotoHeading image={mode === 'signup' ? photos.dunes : photos.coast}
+        title={mode === 'signup' ? 'Create your account.' : 'Sign in to continue'} /></View>}
       <Text style={{ color: p.text, fontSize: 15, fontWeight: '600' }}>{sent ? 'Sign-in code' : 'Email address'}</Text>
       {sent ? <TextInput key="code" accessibilityLabel="Sign-in code" value={code} onChangeText={v => { setCode(v.replace(/\D/g, '')); setError(''); }}
         editable={!busy} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        autoComplete="one-time-code" textContentType="oneTimeCode" keyboardType="number-pad" maxLength={6}
+        secureTextEntry autoComplete="one-time-code" textContentType="oneTimeCode" keyboardType="number-pad" maxLength={6}
         placeholder="000000" placeholderTextColor={p.muted} style={[fieldStyle, styles.code]} /> :
         <TextInput key="email" accessibilityLabel="Email address" value={email} editable={!busy}
           onChangeText={v => { setEmail(v); setError(''); }} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -90,6 +83,16 @@ export function Account({ mode, back, signedIn }: Props) {
       {!!error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: p.danger }}>{error}</Text>}
       {!!notice && <Text accessibilityLiveRegion="polite" style={{ color: p.accent }}>{notice}</Text>}
       <Action primary disabled={busy} label={busy ? (sent ? 'Please wait…' : 'Sending…') : sent ? 'Continue' : 'Continue with email'} onPress={() => void submit(sent)} />
+      {!sent && <>
+        <View style={styles.separator}><View style={[styles.rule, { backgroundColor: p.line }]} />
+          <Text style={{ color: p.muted }}>Other sign-in options</Text><View style={[styles.rule, { backgroundColor: p.line }]} /></View>
+        <View style={styles.providers}>
+          {(['Apple', 'Google'] as const).map(provider => <View key={provider} style={{ flex: 1 }}>
+            <Action label={'Continue with ' + provider} disabled />
+          </View>)}
+        </View>
+        <Text style={{ color: p.muted, fontSize: 14, textAlign: 'center' }}>Apple and Google sign-in are unavailable.</Text>
+      </>}
       {sent && <TextAction label="Send another code" disabled={busy} onPress={() => void submit(false)} />}
       {sent && localMailbox && <TextAction label="Open local test inbox" onPress={() => void Linking.openURL('http://127.0.0.1:4383').catch(() => setError('Open the local test inbox on your Mac.'))} />}
       <TextAction label={sent ? 'Use a different email' : 'Back'} disabled={busy} onPress={() => {
@@ -100,10 +103,10 @@ export function Account({ mode, back, signedIn }: Props) {
   </KeyboardAvoidingView>;
 }
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, alignSelf: 'center', width: '100%', maxWidth: 490, paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, gap: 12 },
+  page: { flexGrow: 1, alignSelf: 'center', width: '100%', maxWidth: 490, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 24, gap: 12 },
   heading: { fontSize: 34, lineHeight: 41, fontWeight: '600', letterSpacing: -1.4, marginBottom: 8 },
   description: { fontSize: 17, lineHeight: 25, marginBottom: 12 },
-  providers: { gap: 10, marginVertical: 8 },
+  providers: { flexDirection: 'row', gap: 10 },
   separator: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 8 }, rule: { height: 1, flex: 1 },
   field: { minHeight: 52, fontSize: 17, paddingHorizontal: 15, paddingVertical: 12, borderRadius: 13, borderWidth: 1 },
   code: { fontVariant: ['tabular-nums'], letterSpacing: 7, fontSize: 23, textAlign: 'center' },

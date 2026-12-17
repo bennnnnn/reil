@@ -126,9 +126,11 @@ PODS:
     - Yoga
   - ExpoAsset (58.0.21):
     - ExpoModulesCore
+  - ExpoDocumentPicker (58.0.5):
+    - ExpoModulesCore
   - ExpoDomWebView (58.0.2):
     - ExpoModulesCore
-  - ExpoFileSystem (58.0.15):
+  - ExpoFileSystem (58.0.18):
     - ExpoModulesCore
   - ExpoFont (58.0.12):
     - ExpoModulesCore
@@ -2053,8 +2055,9 @@ DEPENDENCIES:
   - "expo-dev-menu (from `../node_modules/.pnpm/expo-dev-menu@58.0.13_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_atoqtmv2lpqvzficxvcnh2pycu/node_modules/expo-dev-menu`)"
   - "expo-dev-menu-interface (from `../node_modules/.pnpm/expo-dev-menu-interface@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+cor_4vu4py72dn6xnmxhruagz4noai/node_modules/expo-dev-menu-interface/ios`)"
   - "ExpoAsset (from `../node_modules/.pnpm/expo-asset@58.0.21_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@t_4jtqaelqni6gbvcbpksfkpv32a/node_modules/expo-asset/ios`)"
+  - "ExpoDocumentPicker (from `../node_modules/.pnpm/expo-document-picker@58.0.5_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7_ymcvewdlcxvciji3gr6bmyc5em/node_modules/expo-document-picker/ios`)"
   - "ExpoDomWebView (from `../node_modules/.pnpm/@expo+dom-webview@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_xbg2axpbawdq6usnld24tnu2bq/node_modules/@expo/dom-webview/ios`)"
-  - "ExpoFileSystem (from `../node_modules/.pnpm/expo-file-system@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_vua7bkowqnpcpmaano5y3ogqpq/node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)"
+  - "ExpoFileSystem (from `../node_modules/.pnpm/expo-file-system@58.0.18_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_5ut5u23i33xhehz4usoap63dwa/node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)"
   - "ExpoFont (from `../node_modules/.pnpm/expo-font@58.0.12_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@ty_dwyibxgjnz7h7sfpvqrwstfi5e/node_modules/expo-font/ios/ExpoFont.podspec`)"
   - "ExpoKeepAwake (from `../node_modules/.pnpm/expo-keep-awake@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.1_hn6xdnhqvvjzabndwaqeqrcpju/node_modules/expo-keep-awake/ios`)"
   - "ExpoLinking (from `../node_modules/.pnpm/expo-linking@58.0.17_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16__b3zqjv4lva4oqneug5yckl2mlu/node_modules/expo-linking/ios`)"
@@ -2178,10 +2181,12 @@ EXTERNAL SOURCES:
     :path: "../node_modules/.pnpm/expo-dev-menu-interface@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+cor_4vu4py72dn6xnmxhruagz4noai/node_modules/expo-dev-menu-interface/ios"
   ExpoAsset:
     :path: "../node_modules/.pnpm/expo-asset@58.0.21_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@t_4jtqaelqni6gbvcbpksfkpv32a/node_modules/expo-asset/ios"
+  ExpoDocumentPicker:
+    :path: "../node_modules/.pnpm/expo-document-picker@58.0.5_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7_ymcvewdlcxvciji3gr6bmyc5em/node_modules/expo-document-picker/ios"
   ExpoDomWebView:
     :path: "../node_modules/.pnpm/@expo+dom-webview@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_xbg2axpbawdq6usnld24tnu2bq/node_modules/@expo/dom-webview/ios"
   ExpoFileSystem:
-    :podspec: "../node_modules/.pnpm/expo-file-system@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_vua7bkowqnpcpmaano5y3ogqpq/node_modules/expo-file-system/ios/ExpoFileSystem.podspec"
+    :podspec: "../node_modules/.pnpm/expo-file-system@58.0.18_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_5ut5u23i33xhehz4usoap63dwa/node_modules/expo-file-system/ios/ExpoFileSystem.podspec"
   ExpoFont:
     :podspec: "../node_modules/.pnpm/expo-font@58.0.12_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@ty_dwyibxgjnz7h7sfpvqrwstfi5e/node_modules/expo-font/ios/ExpoFont.podspec"
   ExpoKeepAwake:
@@ -2392,8 +2397,9 @@ SPEC CHECKSUMS:
   expo-dev-menu: 00a1108ee5f998295013524ae8d132801433075e
   expo-dev-menu-interface: a0ae020737b9f6de39689628181ffd572881cca9
   ExpoAsset: eda9e4844b55b78d4e71a0e2de767a038f3a0806
+  ExpoDocumentPicker: 3e8fdb323db3ad2f7c8bbd21fdad3b982f1cf178
   ExpoDomWebView: b2a6d681b9d34c23b1f584321386ca8da1d36afb
-  ExpoFileSystem: 9ac4a5737d52190423b9408a80d30ae27a3026c8
+  ExpoFileSystem: feac76dac29caf748a085e5a2c2e461ceb9a5daa
   ExpoFont: daea737a2e3742f9a946f2884518e70dd37011f3
   ExpoKeepAwake: 3dc7cce59bdc13796f772ac54d3af1ca6b6954cd
   ExpoLinking: 62836d27eef5815b20abaebfa7683b18a32bafd1

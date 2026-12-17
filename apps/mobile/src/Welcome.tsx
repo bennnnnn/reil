@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { photos } from './PhotoHeading';
 import { Action } from './Action';
 import { useWelcomeMotion } from './useWelcomeMotion';
 import { usePalette } from './theme';
@@ -11,19 +12,23 @@ const scenes = [
   ['Keep the full original', 'Veil verifies the cloud copy, down to the last byte.'],
   ['Decide what stays', 'Keep the original in Photos or give permission to remove it.'],
 ];
-const pictures = [require('../assets/mountain.png'), require('../assets/dunes.png'),
-  require('../assets/flowers.png'), require('../assets/coast.png')];
+const pictures = [photos.mountain, photos.dunes, photos.flowers, photos.coast];
 
 function Illustration({ page }: { page: number }) {
   const p = usePalette();
   return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.art}>
     {page === 0 ? <View style={[styles.grid, { backgroundColor: p.raised, borderColor: p.line }]}>
-      {pictures.map((image, index) => <View key={index} style={styles.tile}>
-        <Image source={image} style={styles.fill} />
-        {index === 1 && <View style={[styles.check, { backgroundColor: p.accent }]}>
-          <Text allowFontScaling={false} style={{ color: p.onAccent, fontWeight: '800' }}>✓</Text>
-        </View>}
-      </View>)}
+      {[pictures.slice(0, 2), pictures.slice(2)].map((row, rowIndex) =>
+        <View key={rowIndex} style={styles.photoRow}>{row.map((image, column) =>
+          <View key={column} style={styles.tile}>
+            <Image source={image} style={styles.fill} />
+            {rowIndex === 0 && column === 1 && <View style={[styles.check, { backgroundColor: p.accent }]}>
+              <Svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke={p.onAccent} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="m3 8 3 3 7-7"/>
+              </Svg>
+            </View>}
+          </View>)}</View>)}
+
     </View> : <>
       <View style={[styles.print, { backgroundColor: p.raised, borderColor: p.raised }]}>
         <Image source={pictures[1]} style={[styles.fill, { borderRadius: 13 }]} />
@@ -126,11 +131,12 @@ export function Welcome({ enter }: { enter: (mode: 'signup' | 'signin') => void 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingVertical: 8, flexGrow: 1, justifyContent: 'space-between', gap: 20 },
   story: { flexGrow: 1, justifyContent: 'center', gap: 12 }, slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  art: { width: '100%', height: 246, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  grid: { width: 202, boxShadow: '0 6px 18px #00000012', padding: 5, borderWidth: 1, borderRadius: 19, gap: 4, flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { width: 93, height: 93, borderRadius: 6, overflow: 'hidden' }, fill: { width: '100%', height: '100%' },
+  art: { width: '100%', height: 280, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  grid: { width: '93%', maxWidth: 352, aspectRatio: 1.36, boxShadow: '0 6px 18px #00000018', padding: 5, borderWidth: 1, borderRadius: 19, gap: 4 },
+  photoRow: { flex: 1, flexDirection: 'row', gap: 4 },
+  tile: { flex: 1, borderRadius: 10, overflow: 'hidden' }, fill: { width: '100%', height: '100%' },
   check: { position: 'absolute', bottom: 4, right: 4, width: 23, height: 23, borderRadius: 12, borderColor: 'white', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  print: { width: 185, height: 211, boxShadow: '0 6px 20px #00000020', borderRadius: 18, borderWidth: 5 },
+  print: { width: '79%', maxWidth: 285, height: 234, transform: [{ rotate: '-2deg' }], boxShadow: '0 6px 20px #00000020', borderRadius: 18, borderWidth: 5 },
   choice: { flex: 1, textAlign: 'center', padding: 9 },
   prompt: { position: 'absolute', bottom: 4, borderRadius: 14, borderWidth: 1, width: 212, boxShadow: '0 5px 18px #00000018' },
   stamp: { flexDirection: 'row', gap: 7, boxShadow: '0 5px 18px #00000018', position: 'absolute', bottom: 4, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 14, borderWidth: 1, alignItems: 'center' },
