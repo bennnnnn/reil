@@ -126,6 +126,8 @@ PODS:
     - Yoga
   - ExpoAsset (58.0.21):
     - ExpoModulesCore
+  - ExpoCrypto (58.0.9):
+    - ExpoModulesCore
   - ExpoDocumentPicker (58.0.5):
     - ExpoModulesCore
   - ExpoDomWebView (58.0.2):
@@ -139,6 +141,8 @@ PODS:
   - ExpoKeepAwake (58.0.4):
     - ExpoModulesCore
   - ExpoLinking (58.0.17):
+    - ExpoModulesCore
+  - ExpoLocalAuthentication (58.0.3):
     - ExpoModulesCore
   - ExpoLogBox (58.0.15):
     - React-Core
@@ -2059,6 +2063,7 @@ DEPENDENCIES:
   - "expo-dev-menu (from `../node_modules/.pnpm/expo-dev-menu@58.0.13_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_atoqtmv2lpqvzficxvcnh2pycu/node_modules/expo-dev-menu`)"
   - "expo-dev-menu-interface (from `../node_modules/.pnpm/expo-dev-menu-interface@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+cor_4vu4py72dn6xnmxhruagz4noai/node_modules/expo-dev-menu-interface/ios`)"
   - "ExpoAsset (from `../node_modules/.pnpm/expo-asset@58.0.21_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@t_4jtqaelqni6gbvcbpksfkpv32a/node_modules/expo-asset/ios`)"
+  - "ExpoCrypto (from `../node_modules/.pnpm/expo-crypto@58.0.9_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@t_vv5sr5unhnxkt3l2ibk7oif3rm/node_modules/expo-crypto/ios`)"
   - "ExpoDocumentPicker (from `../node_modules/.pnpm/expo-document-picker@58.0.5_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7_ymcvewdlcxvciji3gr6bmyc5em/node_modules/expo-document-picker/ios`)"
   - "ExpoDomWebView (from `../node_modules/.pnpm/@expo+dom-webview@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_xbg2axpbawdq6usnld24tnu2bq/node_modules/@expo/dom-webview/ios`)"
   - "ExpoFileSystem (from `../node_modules/.pnpm/expo-file-system@58.0.18_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_5ut5u23i33xhehz4usoap63dwa/node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)"
@@ -2066,6 +2071,7 @@ DEPENDENCIES:
   - "ExpoImagePicker (from `../node_modules/.pnpm/expo-image-picker@58.0.10_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.2_cw3tfrwucvdzbwaywaq3mhqk5i/node_modules/expo-image-picker/ios`)"
   - "ExpoKeepAwake (from `../node_modules/.pnpm/expo-keep-awake@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.1_hn6xdnhqvvjzabndwaqeqrcpju/node_modules/expo-keep-awake/ios`)"
   - "ExpoLinking (from `../node_modules/.pnpm/expo-linking@58.0.17_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16__b3zqjv4lva4oqneug5yckl2mlu/node_modules/expo-linking/ios`)"
+  - "ExpoLocalAuthentication (from `../node_modules/.pnpm/expo-local-authentication@58.0.3_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+c_bm7b3rmyhw4kxz3taldjc77r7y/node_modules/expo-local-authentication/ios`)"
   - "ExpoLogBox (from `../node_modules/.pnpm/@expo+log-box@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_lkndvur2gmjr75o3jez7ytojpa/node_modules/@expo/log-box`)"
   - "ExpoModulesCore (from `../node_modules/.pnpm/expo-modules-core@58.2.0_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0__react@19.3.0/node_modules/expo-modules-core/ExpoModulesCore.podspec`)"
   - "ExpoModulesJSI (from `../node_modules/.pnpm/expo-modules-jsi@58.0.24_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0_/node_modules/expo-modules-jsi/apple`)"
@@ -2187,6 +2193,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/.pnpm/expo-dev-menu-interface@58.0.2_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+cor_4vu4py72dn6xnmxhruagz4noai/node_modules/expo-dev-menu-interface/ios"
   ExpoAsset:
     :path: "../node_modules/.pnpm/expo-asset@58.0.21_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@t_4jtqaelqni6gbvcbpksfkpv32a/node_modules/expo-asset/ios"
+  ExpoCrypto:
+    :path: "../node_modules/.pnpm/expo-crypto@58.0.9_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@t_vv5sr5unhnxkt3l2ibk7oif3rm/node_modules/expo-crypto/ios"
   ExpoDocumentPicker:
     :path: "../node_modules/.pnpm/expo-document-picker@58.0.5_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7_ymcvewdlcxvciji3gr6bmyc5em/node_modules/expo-document-picker/ios"
   ExpoDomWebView:
@@ -2201,6 +2209,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/.pnpm/expo-keep-awake@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.1_hn6xdnhqvvjzabndwaqeqrcpju/node_modules/expo-keep-awake/ios"
   ExpoLinking:
     :path: "../node_modules/.pnpm/expo-linking@58.0.17_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16__b3zqjv4lva4oqneug5yckl2mlu/node_modules/expo-linking/ios"
+  ExpoLocalAuthentication:
+    :path: "../node_modules/.pnpm/expo-local-authentication@58.0.3_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+c_bm7b3rmyhw4kxz3taldjc77r7y/node_modules/expo-local-authentication/ios"
   ExpoLogBox:
     :path: "../node_modules/.pnpm/@expo+log-box@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_lkndvur2gmjr75o3jez7ytojpa/node_modules/@expo/log-box"
   ExpoModulesCore:
@@ -2407,6 +2417,7 @@ SPEC CHECKSUMS:
   expo-dev-menu: 00a1108ee5f998295013524ae8d132801433075e
   expo-dev-menu-interface: a0ae020737b9f6de39689628181ffd572881cca9
   ExpoAsset: eda9e4844b55b78d4e71a0e2de767a038f3a0806
+  ExpoCrypto: 49e5fad004c5aa19f9fda1266315f3a50d6d5a68
   ExpoDocumentPicker: 3e8fdb323db3ad2f7c8bbd21fdad3b982f1cf178
   ExpoDomWebView: b2a6d681b9d34c23b1f584321386ca8da1d36afb
   ExpoFileSystem: feac76dac29caf748a085e5a2c2e461ceb9a5daa
@@ -2414,6 +2425,7 @@ SPEC CHECKSUMS:
   ExpoImagePicker: a466134ec92fed0b38bbf9062c7eb5f3c8c49d94
   ExpoKeepAwake: 3dc7cce59bdc13796f772ac54d3af1ca6b6954cd
   ExpoLinking: 62836d27eef5815b20abaebfa7683b18a32bafd1
+  ExpoLocalAuthentication: bed4d1e82a02a372fc7e2d82d9cde527a9a60e95
   ExpoLogBox: 9bfba7bb99c806b678703e6c62323f3c4785e706
   ExpoModulesCore: a7728245f88ee5d4fe107078b7b858025d4baa1b
   ExpoModulesJSI: e773ce22fa7cc9fb677dc70a6d31833e8c7f11c6

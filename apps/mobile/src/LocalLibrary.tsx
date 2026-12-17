@@ -4,6 +4,7 @@ import * as Picker from 'expo-document-picker';
 import * as Media from 'expo-image-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Settings } from './Settings';
+import { AppLock } from './AppLock';
 import { Transfers, type Job } from './Transfers';
 import { Row, Sheet, byteSize } from './LibraryControls';
 import { auth } from './auth';
@@ -47,6 +48,8 @@ export function LocalLibrary({
   sessionError: string;
 }) {
   const p = usePalette();
+  const [lockConfigured, setLockConfigured] = useState(false);
+  const [lockRequest, setLockRequest] = useState(0);
   const [screen, setScreen] = useState<'Home' | 'Add' | 'Settings' | 'Folders'>('Home');
   const [folder, setFolder] = useState<Folder | null>(null);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -62,7 +65,8 @@ export function LocalLibrary({
   const [transfers, setTransfers] = useState(false);
   const [trash, setTrash] = useState<Stored[]>([]);
   const [sessions, setSessions] = useState<{ current: boolean; createdAt: string }[]>([]);
-  const [source, setSource] = useState<'Photos & videos' | 'Choose files'>('Choose files');
+  const [source, setSource] = useState<'Photos & videos' | 'Choose files' | 'Camera'>('Choose files');
+  const [cameraChoice,setCameraChoice]=useState(false);
   const controller = useRef<AbortController | null>(null);
   const target = useRef<string | null>(null);
   const copies = useRef<Asset[]>([]);
@@ -162,6 +166,21 @@ export function LocalLibrary({
       working.current = false;
       if (alive.current) setBusy(false);
     }
+  }
+  async function chooseCamera(video:boolean) {
+    if(working.current)return;
+    working.current=true;setBusy(true);setError('');
+    try {
+      const permission=await Media.requestCameraPermissionsAsync();
+      if(!permission.granted)throw new Error('Allow camera access to capture into Veil.');
+      const result=await Media.launchCameraAsync({mediaTypes:video?['videos']:['images'],quality:1,videoMaxDuration:60});
+      if(result.canceled)return;
+      const selected:Asset[]=result.assets.map(a=>({uri:a.uri,name:a.fileName||('Veil capture.'+(video?'mp4':'jpg')),size:a.fileSize,lastModified:Date.now()}));
+      if(selected.some(a=>(a.size??new File(a.uri).size)>limit)){discardCopies(selected);throw new Error('Choose captures up to 20 MiB each.');}
+      discardCopies(copies.current);copies.current=selected;setPicked(selected);setSource('Camera');setCameraChoice(false);
+    } catch(e) {
+      if(alive.current)setError(e instanceof Error?e.message:'Couldn’t open the camera.');
+    } finally {working.current=false;if(alive.current)setBusy(false);}
   }
   async function mutate(
     id: string,
@@ -323,7 +342,7 @@ export function LocalLibrary({
   const showSources = screen === 'Add' && !picked.length;
   const gallery = screen === 'Home' || screen === 'Add';
   return (
-    <View style={{ flex: 1 }}>
+    <AppLock owner={email} enrollRequest={lockRequest} onConfigured={setLockConfigured}><View style={{ flex: 1 }}>
       <View
         style={{ flex: 1 }}
         accessibilityElementsHidden={showSources}
@@ -397,6 +416,8 @@ export function LocalLibrary({
           {screen === 'Settings' && (
             <Settings
               email={email}
+              lockConfigured={lockConfigured}
+              enrollLock={() => setLockRequest(value=>value+1)}
               files={files}
               trash={trash}
               sessions={sessions}
@@ -572,6 +593,10 @@ export function LocalLibrary({
           </Text>
         </Sheet>
       )}
+      {cameraChoice&&<Sheet title="Camera" close={()=>setCameraChoice(false)}>
+        <Action label="Photo" onPress={()=>void chooseCamera(false)}/>
+        <Action label="Video" onPress={()=>void chooseCamera(true)}/>
+      </Sheet>}
       {showSources && (
         <View
           accessibilityViewIsModal
@@ -634,9 +659,9 @@ export function LocalLibrary({
               <Pressable
                 key={label}
                 accessibilityRole="button"
-                disabled={busy || i === 2}
-                accessibilityState={{ disabled: busy || i === 2 }}
-                onPress={() => void choose(i === 0)}
+                disabled={busy}
+                accessibilityState={{ disabled: busy }}
+                onPress={() => i===2?setCameraChoice(true):void choose(i===0)}
                 style={{
                   minHeight: 53,
                   flexDirection: 'row',
@@ -663,7 +688,7 @@ export function LocalLibrary({
           </View>
         </View>
       )}
-    </View>
+    </View></AppLock>
   );
 }
 const styles = StyleSheet.create({

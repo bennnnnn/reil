@@ -23,6 +23,9 @@ importers:
       expo-constants:
         specifier: ~58.0.16
         version: 58.0.16(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(typescript@6.0.3)
+      expo-crypto:
+        specifier: ~58.0.3
+        version: 58.0.9(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))
       expo-dev-client:
         specifier: 58.0.22
         version: 58.0.22(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))
@@ -38,6 +41,9 @@ importers:
       expo-linking:
         specifier: ~58.0.17
         version: 58.0.17(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      expo-local-authentication:
+        specifier: 58.0.3
+        version: 58.0.3(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))
       expo-network:
         specifier: ~58.0.6
         version: 58.0.6(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react@19.3.0)
@@ -1342,6 +1348,11 @@ packages:
       expo: '*'
       react-native: '*'
 
+  expo-crypto@58.0.9:
+    resolution: {integrity: sha512-+3IFQfHZKpGBxdtKQuCGB24HfnL7ZPq1HAVTjlO5LXwu+cqt4dvgRIDrCs07HPMj+a+ZRQnVrKDbXoo1Yq+PxQ==}
+    peerDependencies:
+      expo: '*'
+
   expo-dev-client@58.0.22:
     resolution: {integrity: sha512-/3UVlKO9AvrG6ZiLie4UVAG6EvUlC3BwFwPPJbRSVdGjO1RMrPd7htKlA8jGW0D//94SnNGMDw3zwn1oAdgOUg==}
     peerDependencies:
@@ -1407,6 +1418,11 @@ packages:
       expo: '*'
       react: '*'
       react-native: '*'
+
+  expo-local-authentication@58.0.3:
+    resolution: {integrity: sha512-noeEnLGIjzawKsNF1mdzx6hUTihaD89AsiWdZGhZFfktwFU9P0dCEn9ed3D3E8WmEGNoejWnNUfImEB3HwIznQ==}
+    peerDependencies:
+      expo: '*'
 
   expo-manifests@58.0.1:
     resolution: {integrity: sha512-fVeJJ71Fj8FJgcAUggn6QIsm7CTxsXFgekLl4pEPHgON6fmcxog63FGO0sisQ3F6yUWFR4nn8iJmgBp1Exs7ew==}
@@ -3872,6 +3888,10 @@ snapshots:
       - supports-color
       - typescript
 
+  expo-crypto@58.0.9(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)):
+    dependencies:
+      expo: 58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+
   expo-dev-client@58.0.22(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0)):
     dependencies:
       expo: 58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
@@ -3942,6 +3962,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
       - typescript
+
+  expo-local-authentication@58.0.3(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)):
+    dependencies:
+      expo: 58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      invariant: 2.2.4
 
   expo-manifests@58.0.1(expo@58.1.0(@babel/core@7.29.16)(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)):
     dependencies:

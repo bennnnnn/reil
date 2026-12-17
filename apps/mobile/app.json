@@ -20,7 +20,15 @@
       "expo-asset",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Veil to capture photos and videos into your private library.",
+          "photosPermission": "Allow Veil to select the photos and videos you choose.",
+          "microphonePermission": "Allow Veil to record audio with video captures."
+        }
+      ]
     ]
   }
 }

@@ -44,7 +44,11 @@ export default function App() {
       if (result.error) throw new Error();
       setIdentity('');
     } catch { setSessionError('Couldn’t sign out. Try again.'); }
-    finally { logoutPending.current = false; setSigningOut(false); }
+    finally {
+      sessionVersion.current++;
+      logoutPending.current = false;
+      setSigningOut(false);
+    }
   }
   const dark = useColorScheme() === 'dark';
   useEffect(() => {

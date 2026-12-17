@@ -9,6 +9,7 @@ import type { Stored } from './libraryModel';
 
 export function Settings({
   email,
+  lockConfigured, enrollLock,
   files,
   trash,
   sessions,
@@ -17,6 +18,7 @@ export function Settings({
   home,
 }: {
   email: string;
+  lockConfigured:boolean; enrollLock:()=>void;
   files: Stored[] | null;
   trash: Stored[];
   sessions: { current: boolean; createdAt: string }[];
@@ -126,7 +128,7 @@ export function Settings({
             {group(
               'Access',
               <>
-                {row('App lock', 'lock', 'Unavailable in this build')}
+                {row('App lock', 'lock', lockConfigured ? 'PIN enabled' : 'Off', () => enrollLock())}
                 {row(
                   'Signed-in devices',
                   'shield',
