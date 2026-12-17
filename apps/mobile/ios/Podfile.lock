@@ -134,6 +134,8 @@ PODS:
     - ExpoModulesCore
   - ExpoKeepAwake (58.0.4):
     - ExpoModulesCore
+  - ExpoLinking (58.0.17):
+    - ExpoModulesCore
   - ExpoLogBox (58.0.15):
     - React-Core
   - ExpoModulesCore (58.2.0):
@@ -167,6 +169,12 @@ PODS:
   - ExpoModulesWorklets (58.2.0):
     - ExpoModulesCore
     - ExpoModulesJSI
+  - ExpoNetwork (58.0.6):
+    - ExpoModulesCore
+  - ExpoSecureStore (58.0.4):
+    - ExpoModulesCore
+  - ExpoWebBrowser (58.1.0):
+    - ExpoModulesCore
   - EXUpdatesInterface (58.0.1):
     - ExpoModulesCore
   - fast_float (8.0.0):
@@ -2049,10 +2057,14 @@ DEPENDENCIES:
   - "ExpoFileSystem (from `../node_modules/.pnpm/expo-file-system@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_vua7bkowqnpcpmaano5y3ogqpq/node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)"
   - "ExpoFont (from `../node_modules/.pnpm/expo-font@58.0.12_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@ty_dwyibxgjnz7h7sfpvqrwstfi5e/node_modules/expo-font/ios/ExpoFont.podspec`)"
   - "ExpoKeepAwake (from `../node_modules/.pnpm/expo-keep-awake@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.1_hn6xdnhqvvjzabndwaqeqrcpju/node_modules/expo-keep-awake/ios`)"
+  - "ExpoLinking (from `../node_modules/.pnpm/expo-linking@58.0.17_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16__b3zqjv4lva4oqneug5yckl2mlu/node_modules/expo-linking/ios`)"
   - "ExpoLogBox (from `../node_modules/.pnpm/@expo+log-box@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_lkndvur2gmjr75o3jez7ytojpa/node_modules/@expo/log-box`)"
   - "ExpoModulesCore (from `../node_modules/.pnpm/expo-modules-core@58.2.0_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0__react@19.3.0/node_modules/expo-modules-core/ExpoModulesCore.podspec`)"
   - "ExpoModulesJSI (from `../node_modules/.pnpm/expo-modules-jsi@58.0.24_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0_/node_modules/expo-modules-jsi/apple`)"
   - "ExpoModulesWorklets (from `../node_modules/.pnpm/expo-modules-core@58.2.0_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0__react@19.3.0/node_modules/expo-modules-core/ExpoModulesWorklets.podspec`)"
+  - "ExpoNetwork (from `../node_modules/.pnpm/expo-network@58.0.6_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@_cy42x5js75akk52zlknq623dte/node_modules/expo-network/ios`)"
+  - "ExpoSecureStore (from `../node_modules/.pnpm/expo-secure-store@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_6vpccmuhmqby4xxtbsn5c2obwa/node_modules/expo-secure-store/ios`)"
+  - "ExpoWebBrowser (from `../node_modules/.pnpm/expo-web-browser@58.1.0_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29._ck5xzmsnxmvd5b2iprfh7rno54/node_modules/expo-web-browser/ios`)"
   - "EXUpdatesInterface (from `../node_modules/.pnpm/expo-updates-interface@58.0.1_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core_bgg3owrplav7ty4zmfrfu6go5y/node_modules/expo-updates-interface/ios`)"
   - fast_float (from `build/rndeps-facades/fast_float`)
   - FBLazyVector (from `build/rncore-facades/FBLazyVector`)
@@ -2174,6 +2186,8 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/.pnpm/expo-font@58.0.12_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@ty_dwyibxgjnz7h7sfpvqrwstfi5e/node_modules/expo-font/ios/ExpoFont.podspec"
   ExpoKeepAwake:
     :path: "../node_modules/.pnpm/expo-keep-awake@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.1_hn6xdnhqvvjzabndwaqeqrcpju/node_modules/expo-keep-awake/ios"
+  ExpoLinking:
+    :path: "../node_modules/.pnpm/expo-linking@58.0.17_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16__b3zqjv4lva4oqneug5yckl2mlu/node_modules/expo-linking/ios"
   ExpoLogBox:
     :path: "../node_modules/.pnpm/@expo+log-box@58.0.15_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_lkndvur2gmjr75o3jez7ytojpa/node_modules/@expo/log-box"
   ExpoModulesCore:
@@ -2182,6 +2196,12 @@ EXTERNAL SOURCES:
     :path: "../node_modules/.pnpm/expo-modules-jsi@58.0.24_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0_/node_modules/expo-modules-jsi/apple"
   ExpoModulesWorklets:
     :podspec: "../node_modules/.pnpm/expo-modules-core@58.2.0_react-native@0.88.1_@babel+core@7.29.16_@types+react@19.3.3_react@19.3.0__react@19.3.0/node_modules/expo-modules-core/ExpoModulesWorklets.podspec"
+  ExpoNetwork:
+    :path: "../node_modules/.pnpm/expo-network@58.0.6_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29.16_@_cy42x5js75akk52zlknq623dte/node_modules/expo-network/ios"
+  ExpoSecureStore:
+    :path: "../node_modules/.pnpm/expo-secure-store@58.0.4_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29_6vpccmuhmqby4xxtbsn5c2obwa/node_modules/expo-secure-store/ios"
+  ExpoWebBrowser:
+    :path: "../node_modules/.pnpm/expo-web-browser@58.1.0_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core@7.29._ck5xzmsnxmvd5b2iprfh7rno54/node_modules/expo-web-browser/ios"
   EXUpdatesInterface:
     :path: "../node_modules/.pnpm/expo-updates-interface@58.0.1_expo@58.1.0_@babel+core@7.29.16_react-native@0.88.1_@babel+core_bgg3owrplav7ty4zmfrfu6go5y/node_modules/expo-updates-interface/ios"
   fast_float:
@@ -2376,10 +2396,14 @@ SPEC CHECKSUMS:
   ExpoFileSystem: 9ac4a5737d52190423b9408a80d30ae27a3026c8
   ExpoFont: daea737a2e3742f9a946f2884518e70dd37011f3
   ExpoKeepAwake: 3dc7cce59bdc13796f772ac54d3af1ca6b6954cd
+  ExpoLinking: 62836d27eef5815b20abaebfa7683b18a32bafd1
   ExpoLogBox: 9bfba7bb99c806b678703e6c62323f3c4785e706
   ExpoModulesCore: a7728245f88ee5d4fe107078b7b858025d4baa1b
   ExpoModulesJSI: e773ce22fa7cc9fb677dc70a6d31833e8c7f11c6
   ExpoModulesWorklets: 09e4b95feaa83a1539a5d3b7b7d468562e1fafbd
+  ExpoNetwork: cfb7231304e44a4962719a17cc1fbc1f6bf31b56
+  ExpoSecureStore: d2b79661c39643665b44a2fb1369031badb9fccd
+  ExpoWebBrowser: f70b404ac8e3a522e0757cb2b64b175e01cc47c5
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: 07cb4c5b92110c132f2bb73b908e87f35cbe0a19

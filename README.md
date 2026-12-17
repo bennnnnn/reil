@@ -1,6 +1,6 @@
 # Veil
 
-Veil is a subscription cloud library for original photos, videos and files. This first native slice implements Welcome, Create account and Sign in from the supplied design. The development recovery screen handles one known synthetic photo/video pair. Sign-in currently reports service unavailability. Cloud uploads, subscriptions and removal of originals are pending.
+Veil is a subscription cloud library for original photos, videos and files. This first native slice implements Welcome, Create account and Sign in from the supplied design. The development recovery screen handles one known synthetic photo/video pair. Email signup and returning sign-in use Better Auth and a delivered six-digit code. See the [auth service setup](services/auth/README.md) to run the simulator with its local test inbox or configure Resend. Cloud uploads, subscriptions and removal of originals are pending.
 
 The [implementation handoff](design/handoff.md), [interactive prototype](design/veil-prototype.html) and [current evidence](docs/evidence.md) describe the intended product and completed checks. Codex follows the [repository instructions and review rules](AGENTS.md).
 

@@ -3,10 +3,22 @@
     "name": "Veil",
     "slug": "veil",
     "version": "0.1.0",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "userInterfaceStyle": "automatic",
-    "ios": {"bundleIdentifier": "dev.veil.mobile"},
-    "android": {"package": "dev.veil.mobile", "allowBackup": false},
-    "plugins": ["expo-asset"]
+    "ios": {
+      "bundleIdentifier": "dev.veil.mobile"
+    },
+    "android": {
+      "package": "dev.veil.mobile",
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-secure-store",
+      "expo-web-browser"
+    ]
   }
 }

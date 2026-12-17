@@ -23,6 +23,38 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm bundle
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_DB: veil_auth, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['127.0.0.1:5432:5432']
+        options: --health-cmd="pg_isready -U postgres" --health-interval=3s --health-timeout=3s --health-retries=15
+      mailpit:
+        image: axllent/mailpit:v1.27.4
+        ports: ['127.0.0.1:4382:1025', '127.0.0.1:4383:8025']
+    env:
+      DATABASE_URL: postgresql://postgres@127.0.0.1:5432/veil_auth
+      BETTER_AUTH_URL: http://127.0.0.1:4381
+      VEIL_LOCAL_MAIL: '1'
+    defaults:
+      run: { working-directory: services/auth }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - run: npm ci
+      - name: Verify signup, login and session revocation
+        run: |
+          export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
+          npm run migrate
+          node server.mjs &
+          service_pid=$!
+          trap 'kill "$service_pid"' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4381/api/auth/get-session
+          node --test test-local.mjs
   secrets:
     runs-on: ubuntu-latest
     steps:

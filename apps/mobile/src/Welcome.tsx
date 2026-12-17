@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { Action } from './Action';
 import { useWelcomeMotion } from './useWelcomeMotion';
 import { usePalette } from './theme';
@@ -24,13 +25,20 @@ function Illustration({ page }: { page: number }) {
         </View>}
       </View>)}
     </View> : <>
-      <Image source={pictures[1]} style={[styles.print, { borderColor: p.raised }]} />
-      <View style={[styles.stamp, { borderColor: p.line, backgroundColor: p.raised }]}>
-        <Text allowFontScaling={false} style={{ color: p.text, fontSize: 14, fontWeight: '600' }}>
-          {page === 1 ? '✓   Original verified' : 'Remove from Photos?'}
-        </Text>
-        {page === 2 && <Text allowFontScaling={false} style={{ color: p.muted, marginTop: 8 }}>Keep         Remove</Text>}
+      <View style={[styles.print, { backgroundColor: p.raised, borderColor: p.raised }]}>
+        <Image source={pictures[1]} style={[styles.fill, { borderRadius: 13 }]} />
       </View>
+      {page === 1 ? <View style={[styles.stamp, { borderColor: p.line, backgroundColor: p.raised }]}>
+        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={p.accent} strokeWidth={1.8} strokeLinecap="round">
+          <Path d="M6 18a5 5 0 0 1-.3-10 6.5 6.5 0 0 1 12.4 0A5 5 0 0 1 18 18 M9 17l2 2 4-4"/>
+        </Svg><Text allowFontScaling={false} style={{ color: p.text, fontWeight: '600' }}>Original verified</Text>
+      </View> : <View style={[styles.prompt, { backgroundColor: p.raised, borderColor: p.line }]}>
+        <Text allowFontScaling={false} style={{ color: p.text, fontWeight: '600', textAlign: 'center', padding: 12 }}>Remove from Photos?</Text>
+        <View style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: p.line }}>
+          <Text allowFontScaling={false} style={[styles.choice, { color: p.muted }]}>Keep</Text>
+          <Text allowFontScaling={false} style={[styles.choice, { color: p.text, borderLeftWidth: 1, borderColor: p.line }]}>Remove</Text>
+        </View>
+      </View>}
     </>}
   </View>;
 }
@@ -86,7 +94,7 @@ export function Welcome({ enter }: { enter: (mode: 'signup' | 'signin') => void 
   return <ScrollView contentContainerStyle={styles.body}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
     <View style={styles.story} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-      <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+      <ScrollView ref={pager} style={{ flexGrow: 0 }} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
         onContentSizeChange={() => { offset.current = pane * page; pager.current?.scrollTo({ x: offset.current, animated: false }); }}
         onTouchStart={() => { stop(); setTouching(true); }}
         onTouchEnd={() => setTouching(false)} onTouchCancel={() => setTouching(false)}
@@ -117,14 +125,16 @@ export function Welcome({ enter }: { enter: (mode: 'signup' | 'signin') => void 
 }
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingVertical: 8, flexGrow: 1, justifyContent: 'space-between', gap: 20 },
-  story: { flexGrow: 1, justifyContent: 'center' }, slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  art: { width: '100%', height: 220, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  grid: { width: 176, padding: 5, borderWidth: 1, borderRadius: 19, gap: 4, flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { width: 80, height: 80, borderRadius: 6, overflow: 'hidden' }, fill: { width: '100%', height: '100%' },
+  story: { flexGrow: 1, justifyContent: 'center', gap: 12 }, slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  art: { width: '100%', height: 246, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  grid: { width: 202, boxShadow: '0 6px 18px #00000012', padding: 5, borderWidth: 1, borderRadius: 19, gap: 4, flexDirection: 'row', flexWrap: 'wrap' },
+  tile: { width: 93, height: 93, borderRadius: 6, overflow: 'hidden' }, fill: { width: '100%', height: '100%' },
   check: { position: 'absolute', bottom: 4, right: 4, width: 23, height: 23, borderRadius: 12, borderColor: 'white', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  print: { width: 164, height: 190, borderRadius: 18, borderWidth: 5 },
-  stamp: { position: 'absolute', bottom: 4, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 14, borderWidth: 1, alignItems: 'center' },
-  title: { fontSize: 32, fontWeight: '700', letterSpacing: -1.1, textAlign: 'center' },
+  print: { width: 185, height: 211, boxShadow: '0 6px 20px #00000020', borderRadius: 18, borderWidth: 5 },
+  choice: { flex: 1, textAlign: 'center', padding: 9 },
+  prompt: { position: 'absolute', bottom: 4, borderRadius: 14, borderWidth: 1, width: 212, boxShadow: '0 5px 18px #00000018' },
+  stamp: { flexDirection: 'row', gap: 7, boxShadow: '0 5px 18px #00000018', position: 'absolute', bottom: 4, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 14, borderWidth: 1, alignItems: 'center' },
+  title: { fontSize: 32, fontWeight: '600', letterSpacing: -1.1, textAlign: 'center' },
   copy: { fontSize: 16, lineHeight: 24, textAlign: 'center', maxWidth: 290, marginTop: 8 },
   dots: { flexDirection: 'row', justifyContent: 'center' }, dotButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   actions: { gap: 10, paddingBottom: 6 },
