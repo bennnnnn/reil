@@ -6,7 +6,7 @@ The [implementation handoff](design/handoff.md), [interactive prototype](design/
 
 ## Run the native app
 
-Use Node 26.0.0, pnpm 9.15.9 and the checked-in native projects. The local iOS build uses Xcode 26.5 and CocoaPods 1.16.2. Android uses JDK 17 and the checked-in Gradle wrapper. Install the Android SDK and NDK requested by Gradle.
+Use Node 26.0.0, pnpm 9.15.9 and the checked-in native projects. The local iOS build uses Xcode 26.5, Ruby 4.0.4 and CocoaPods 1.16.2. Android uses JDK 17 and the checked-in Gradle wrapper. Install the Android SDK and NDK requested by Gradle.
 
 ```sh
 git clone https://github.com/bennnnnn/reil.git
@@ -15,7 +15,7 @@ git switch feat/native-foundation  # until the first PR lands
 cd apps/mobile
 npm install --global pnpm@9.15.9
 pnpm install --frozen-lockfile
-(cd ios && pod install --deployment)
+(cd ios && bundle install && bundle exec pod install --deployment)
 pnpm ios --device 'Veil iPhone 16 Pro Max'
 ```
 

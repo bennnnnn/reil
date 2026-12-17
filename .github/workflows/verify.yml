@@ -44,11 +44,12 @@ jobs:
       - working-directory: apps/mobile
         run: pnpm install --frozen-lockfile
       - uses: ruby/setup-ruby@v1
-        with: { ruby-version: '3.3' }
+        with:
+          ruby-version: '4.0.4'
+          working-directory: apps/mobile/ios
+          bundler-cache: true
       - working-directory: apps/mobile/ios
-        run: |
-          gem install cocoapods --version 1.16.2 --no-document
-          pod _1.16.2_ install --deployment
+        run: bundle exec pod install --deployment
       - working-directory: apps/mobile
         run: |
           xcrun simctl create "Veil iPhone 16 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-26-5
