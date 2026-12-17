@@ -85,6 +85,7 @@ GEM
     nanaimo (0.4.0)
     nap (1.1.0)
     netrc (0.11.0)
+    nkf (0.2.0)
     public_suffix (4.0.7)
     rexml (3.4.4)
     ruby-macho (2.5.1)
@@ -107,6 +108,7 @@ PLATFORMS
 DEPENDENCIES
   cocoapods (= 1.16.2)
   json (= 2.19.5)
+  nkf
 
 CHECKSUMS
   CFPropertyList (3.0.8)
@@ -146,6 +148,7 @@ CHECKSUMS
   nanaimo (0.4.0)
   nap (1.1.0)
   netrc (0.11.0)
+  nkf (0.2.0)
   public_suffix (4.0.7)
   rexml (3.4.4)
   ruby-macho (2.5.1)

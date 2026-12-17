@@ -4,3 +4,4 @@ ruby '4.0.4'
 gem 'cocoapods', '1.16.2'
 # CocoaPods hashes the serialized podspecs when validating its lockfile.
 gem 'json', '2.19.5'
+gem 'nkf' # Expo autolinking loads kconv on Ruby 4.
