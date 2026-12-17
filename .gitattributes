@@ -1,0 +1,3 @@
+*.bat text eol=crlf
+design/handoff.md -whitespace
+design/veil-prototype.html -whitespace

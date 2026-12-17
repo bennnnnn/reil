@@ -1,0 +1,70 @@
+name: Verify Veil
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.9 }
+      - working-directory: apps/mobile
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+          pnpm bundle
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Scan history with Gitleaks
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.9 }
+      - working-directory: apps/mobile
+        run: pnpm install --frozen-lockfile
+      - working-directory: apps/mobile/ios
+        run: pod install --deployment
+      - working-directory: apps/mobile
+        run: |
+          runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["name"].startswith("iOS ") and r["isAvailable"]][-1])')
+          xcrun simctl create "Veil iPhone 16 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$runtime"
+          bash scripts/test-iphone.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: virtual-iphone-results
+          path: apps/mobile/ios/build/VeilUITests.xcresult
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.9 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - working-directory: apps/mobile
+        run: pnpm install --frozen-lockfile
+      - working-directory: apps/mobile/android
+        run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a

@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /apps/mobile
+    schedule: { interval: weekly }
+    groups:
+      expo-sdk:
+        patterns: ["expo", "expo-*", "@expo/*", "react", "react-native"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

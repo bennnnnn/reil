@@ -1,0 +1,14 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'dev.veil.recovery'
+version = '0.1.0'
+
+android {
+  namespace 'dev.veil.recovery'
+  sourceSets.debug.assets.srcDir '../ios/Fixtures.bundle'
+}
+dependencies {
+  implementation 'com.google.crypto.tink:tink-android:1.10.0'
+}
