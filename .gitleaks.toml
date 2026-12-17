@@ -1,0 +1,10 @@
+title = "Veil repository secret scan"
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated CocoaPods checksum of the React-cxxstableapi podspec"
+condition = "AND"
+paths = ['''^apps/mobile/ios/Podfile\.lock$''']
+regexTarget = "line"
+regexes = ['''^\s*React-cxxstableapi: 7019410c5d74d0a60cae97b5a636cd42017370a3\s*$''']
