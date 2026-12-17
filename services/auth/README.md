@@ -4,7 +4,7 @@ The Node service uses Better Auth, PostgreSQL, Expo and six-digit email codes. T
 
 ## Local iPhone development
 
-Install Node 26, PostgreSQL and Mailpit. Use a dedicated local database. From this directory run:
+Install Node 26, PostgreSQL, FFmpeg (gallery previews) and Mailpit. Use a dedicated local database. From this directory run:
 
 ```sh
 npm ci
@@ -19,7 +19,7 @@ With both processes running, `node --test test-local.mjs` verifies signup, retur
 
 ## Local file uploads
 
-On the signed-in iPhone, tap **Add files**, select documents in Files and confirm the upload. The server accepts files up to 20 MiB each and stores the original bytes encrypted in local PostgreSQL. Keep the 32-byte storage key across restarts. The authenticated file list and original-download endpoints are scoped to the signed-in account. Retrying an identical upload under the same filename returns its existing entry. The development service binds to this Mac only. R2 is pending.
+On the signed-in iPhone, open **Add** and choose **Files** or **Photos & videos**. Select items and confirm the upload. Home displays authenticated previews of uploaded media in a date-grouped gallery. The server accepts files up to 20 MiB each and stores the original bytes encrypted in local PostgreSQL. Keep the 32-byte storage key across restarts. The authenticated file list and original-download endpoints are scoped to the signed-in account. Retrying an identical upload under the same filename returns its existing entry. The development service binds to this Mac only. R2 is pending.
 
 For the opt-in iPhone upload test, put the bundled recovery PNG and MP4 under **On My iPhone → Veil samples** as **Veil landscape.png** and **Veil clip.mp4**. The test uses the native Files picker to select them and verifies their presence after signing in again.
 

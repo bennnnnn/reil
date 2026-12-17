@@ -32,7 +32,7 @@ final class VeilUITests: XCTestCase {
     app.buttons["Sign in"].tap()
     XCTAssertTrue(app.staticTexts["Sign in to continue"].exists)
     XCTAssertFalse(app.buttons["Continue with Apple"].isEnabled)
-    XCTAssertTrue(app.staticTexts["Apple and Google sign-in are unavailable."].exists)
+    XCTAssertFalse(app.buttons["Continue with Google"].isEnabled)
     capture("Sign in – unavailable")
     app.buttons["Back"].tap()
     XCTAssertTrue(app.buttons["Create an account"].exists)
@@ -94,6 +94,11 @@ final class VeilUITests: XCTestCase {
     var previousID: String?
     for entry in ["Create an account", "Sign in"] {
       app.launch()
+      if entry == "Create an account", app.buttons["Settings"].waitForExistence(timeout: 3) {
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'mira+' AND label ENDSWITH '@veil.test'")).firstMatch.exists, "Use the dedicated test simulator with a signed-out account.")
+        app.buttons["Sign out"].tap()
+      }
       XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 20))
       app.buttons[entry].tap()
       let field = app.textFields["Email address"]
@@ -108,14 +113,23 @@ final class VeilUITests: XCTestCase {
       codeField.tap()
       codeField.typeText(code)
       app.buttons["Continue"].tap()
-      XCTAssertTrue(app.staticTexts["Your files"].waitForExistence(timeout: 14), app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+      XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 14), app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+      app.buttons["Settings"].tap()
       XCTAssertTrue(app.staticTexts[email].exists)
+      app.buttons["Home"].tap()
       if entry == "Create an account" {
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.staticTexts[email].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Add photos, videos or files"].waitForExistence(timeout: 12))
         capture("Signed-in library after relaunch")
-        app.buttons["Add files"].tap()
+        app.buttons["Add photos, videos or files"].tap()
+        XCTAssertTrue(app.staticTexts["Import files"].waitForExistence(timeout: 5))
+        capture("Import files sheet")
+        app.buttons["Photos & videos"].tap()
+        let photoCancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(photoCancel.waitForExistence(timeout: 10))
+        photoCancel.tap()
+        app.buttons["Files"].tap()
         chooseSampleFiles()
         XCTAssertTrue(app.buttons["Upload 2 files"].waitForExistence(timeout: 8), app.debugDescription)
         capture("Selected local originals")
@@ -123,11 +137,29 @@ final class VeilUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 files uploaded to this Mac."].waitForExistence(timeout: 15), app.debugDescription)
         capture("Uploaded files")
       } else {
-        XCTAssertTrue(app.staticTexts["Veil landscape.png"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Veil clip.mp4"].exists)
+        app.buttons["Veil landscape.png"].tap()
+        XCTAssertTrue(app.staticTexts["Veil landscape.png"].exists)
+        app.buttons["Back"].tap()
+        app.buttons["Veil clip.mp4"].tap()
         XCTAssertTrue(app.staticTexts["Veil clip.mp4"].exists)
+        app.buttons["Back"].tap()
+        app.buttons["Photos"].tap()
+        XCTAssertTrue(app.buttons["Veil landscape.png"].exists)
+        XCTAssertFalse(app.buttons["Veil clip.mp4"].exists)
+        app.buttons["All"].tap()
+        app.buttons["Gallery options"].tap()
+        app.buttons["Medium"].tap()
+        app.buttons["Large"].tap()
+        app.buttons["Done"].tap()
+        app.buttons["Folders"].tap()
+        XCTAssertTrue(app.staticTexts["No folders yet"].exists)
+        app.buttons["Home"].tap()
         capture("Uploaded files after returning login")
         if ProcessInfo.processInfo.environment["VEIL_SHOW_LIBRARY"] == "1" { return }
       }
+      app.buttons["Settings"].tap()
       app.buttons["Sign out"].tap()
       XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 10))
     }

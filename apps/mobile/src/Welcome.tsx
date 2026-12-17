@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { photos } from './PhotoHeading';
 import { Action } from './Action';
 import { useWelcomeMotion } from './useWelcomeMotion';
 import { usePalette } from './theme';
@@ -12,7 +11,7 @@ const scenes = [
   ['Keep the full original', 'Veil verifies the cloud copy, down to the last byte.'],
   ['Decide what stays', 'Keep the original in Photos or give permission to remove it.'],
 ];
-const pictures = [photos.mountain, photos.dunes, photos.flowers, photos.coast];
+const pictures = [require('../assets/mountain.png'), require('../assets/dunes.png'), require('../assets/flowers.png'), require('../assets/coast.png')];
 
 function Illustration({ page }: { page: number }) {
   const p = usePalette();
@@ -99,7 +98,7 @@ export function Welcome({ enter }: { enter: (mode: 'signup' | 'signin') => void 
   return <ScrollView contentContainerStyle={styles.body}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
     <View style={styles.story} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-      <ScrollView ref={pager} style={{ flexGrow: 0 }} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+      <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
         onContentSizeChange={() => { offset.current = pane * page; pager.current?.scrollTo({ x: offset.current, animated: false }); }}
         onTouchStart={() => { stop(); setTouching(true); }}
         onTouchEnd={() => setTouching(false)} onTouchCancel={() => setTouching(false)}
@@ -131,17 +130,17 @@ export function Welcome({ enter }: { enter: (mode: 'signup' | 'signin') => void 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingVertical: 8, flexGrow: 1, justifyContent: 'space-between', gap: 20 },
   story: { flexGrow: 1, justifyContent: 'center', gap: 12 }, slide: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  art: { width: '100%', height: 280, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
-  grid: { width: '93%', maxWidth: 352, aspectRatio: 1.36, boxShadow: '0 6px 18px #00000018', padding: 5, borderWidth: 1, borderRadius: 19, gap: 4 },
+  art: { width: '100%', height: 231, alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  grid: { width: 172, aspectRatio: 1, boxShadow: '0 6px 18px #00000018', padding: 5, borderWidth: 1, borderRadius: 19, gap: 4 },
   photoRow: { flex: 1, flexDirection: 'row', gap: 4 },
-  tile: { flex: 1, borderRadius: 10, overflow: 'hidden' }, fill: { width: '100%', height: '100%' },
+  tile: { flex: 1, borderRadius: 5, overflow: 'hidden' }, fill: { width: '100%', height: '100%' },
   check: { position: 'absolute', bottom: 4, right: 4, width: 23, height: 23, borderRadius: 12, borderColor: 'white', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  print: { width: '79%', maxWidth: 285, height: 234, transform: [{ rotate: '-2deg' }], boxShadow: '0 6px 20px #00000020', borderRadius: 18, borderWidth: 5 },
+  print: { width: 164, height: 189, boxShadow: '0 6px 20px #00000020', borderRadius: 18, borderWidth: 5 },
   choice: { flex: 1, textAlign: 'center', padding: 9 },
   prompt: { position: 'absolute', bottom: 4, borderRadius: 14, borderWidth: 1, width: 212, boxShadow: '0 5px 18px #00000018' },
   stamp: { flexDirection: 'row', gap: 7, boxShadow: '0 5px 18px #00000018', position: 'absolute', bottom: 4, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 14, borderWidth: 1, alignItems: 'center' },
   title: { fontSize: 32, fontWeight: '600', letterSpacing: -1.1, textAlign: 'center' },
   copy: { fontSize: 16, lineHeight: 24, textAlign: 'center', maxWidth: 290, marginTop: 8 },
-  dots: { flexDirection: 'row', justifyContent: 'center' }, dotButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  dots: { flexDirection: 'row', justifyContent: 'center' }, dotButton: { minWidth: 30, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   actions: { gap: 10, paddingBottom: 6 },
 });

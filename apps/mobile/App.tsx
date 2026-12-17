@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, DevSettings, StatusBar, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 import { LocalLibrary } from './src/LocalLibrary';
 import { auth, localMailbox } from './src/auth';
-import { PhotoHeading, photos } from './src/PhotoHeading';
+import { Header } from './src/Chrome';
 import { Action } from './src/Action';
 import { Welcome } from './src/Welcome';
 import { Account } from './src/Account';
@@ -61,15 +60,10 @@ export default function App() {
   }, [route]);
   return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: p.background }}>
     <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-    <View accessible accessibilityLabel="Veil" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 10 }}>
-      <Svg width={27} height={27} viewBox="0 0 24 24" fill="none" stroke={p.accent} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
-        <Path d="m12 3 8 3v6c0 4-3.7 7-8 9-4.3-2-8-5-8-9V6l8-3Z M8.5 12l2.3 2.3 4.7-4.8" />
-      </Svg>
-      <Text style={{ color: p.text, fontSize: 24, fontWeight: '700', letterSpacing: -1 }}>veil</Text>
-    </View>
+    {!(identity && route === 'welcome' && localMailbox) && <Header />}
     {identity && route === 'welcome' && localMailbox ? <LocalLibrary key={identity} email={identity} logout={() => void logout()} signingOut={signingOut} sessionError={sessionError} />
     : identity && route === 'welcome' ? <View style={{ flex: 1, padding: 24, gap: 12 }}>
-      <PhotoHeading image={photos.mountain} title="Your account" />
+      <Text accessibilityRole="header" style={{color:p.text,fontSize:32,fontWeight:"600"}}>Your account</Text>
       <Text style={{ color: p.muted, fontSize: 16 }}>Signed in with email</Text>
       <Text style={{ color: p.text, fontSize: 20, marginBottom: 14 }}>{identity}</Text>
       <Action label="Sign out" disabled={signingOut} onPress={() => void logout()} />

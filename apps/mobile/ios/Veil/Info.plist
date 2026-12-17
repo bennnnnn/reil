@@ -50,6 +50,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select photos and videos to copy into Veil.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_expo._tcp</string>
