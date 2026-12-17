@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Action } from './Action';
+import { useWelcomeMotion } from './useWelcomeMotion';
 import { usePalette } from './theme';
 
+const ease = Easing.bezier(0.2, 0.8, 0.2, 1);
 const scenes = [
   ['Choose what to move', 'Pick photos and videos together from your phone.'],
   ['Keep the full original', 'Veil verifies the cloud copy, down to the last byte.'],
@@ -40,15 +42,60 @@ export function Welcome({ enter }: { enter: (mode: 'signup' | 'signin') => void 
   const { width: initialWidth } = useWindowDimensions();
   const pane = width || initialWidth - 40;
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const select = (index: number) => {
+  const offset = useRef(0);
+  const frame = useRef<number | null>(null);
+  const [touching, setTouching] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const { reduceMotion, active, autoAdvance } = useWelcomeMotion();
+  const stop = useCallback(() => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }, []);
+  const select = useCallback((index: number) => {
+    stop();
     setPage(index);
-    pager.current?.scrollTo({ x: pane * index, animated: false });
-  };
-  return <ScrollView contentContainerStyle={styles.body}>
+    const from = offset.current;
+    const to = pane * index;
+    const scroll = (x: number) => {
+      offset.current = x;
+      pager.current?.scrollTo({ x, animated: false });
+    };
+    // As in the prototype, wrap directly instead of sliding across the middle scene.
+    if (reduceMotion || Math.abs(from - to) > pane * 1.5) { scroll(to); return; }
+    const start = performance.now();
+    const tick = () => {
+      const t = Math.min((performance.now() - start) / 400, 1);
+      scroll(from + (to - from) * ease(t));
+      frame.current = t < 1 ? requestAnimationFrame(tick) : null;
+    };
+    frame.current = requestAnimationFrame(tick);
+  }, [pane, reduceMotion, stop]);
+  useEffect(() => {
+    if (!autoAdvance || focused || touching || !width) return;
+    const timer = setTimeout(() => select((page + 1) % scenes.length), 5000);
+    return () => clearTimeout(timer);
+  }, [autoAdvance, focused, page, select, touching, width]);
+  useEffect(() => {
+    if (!active || reduceMotion || focused) {
+      stop();
+      offset.current = page * pane;
+      pager.current?.scrollTo({ x: offset.current, animated: false });
+    }
+  }, [active, focused, page, pane, reduceMotion, stop]);
+  useEffect(() => stop, [stop]);
+  return <ScrollView contentContainerStyle={styles.body}
+    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
     <View style={styles.story} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
       <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
-        onContentSizeChange={() => pager.current?.scrollTo({ x: pane * page, animated: false })}
-        onMomentumScrollEnd={e => setPage(Math.max(0, Math.min(2, Math.round(e.nativeEvent.contentOffset.x / pane))))}>
+        onContentSizeChange={() => { offset.current = pane * page; pager.current?.scrollTo({ x: offset.current, animated: false }); }}
+        onTouchStart={() => { stop(); setTouching(true); }}
+        onTouchEnd={() => setTouching(false)} onTouchCancel={() => setTouching(false)}
+        onScrollBeginDrag={() => { stop(); setTouching(true); }}
+        onScroll={e => { offset.current = e.nativeEvent.contentOffset.x; }} scrollEventThrottle={16}
+        onMomentumScrollEnd={e => {
+          setTouching(false);
+          if (frame.current === null) setPage(Math.max(0, Math.min(2, Math.round(e.nativeEvent.contentOffset.x / pane))));
+        }}>
         {scenes.map(([title, body], i) => <View key={title} style={[styles.slide, { width: pane }]}
           accessibilityElementsHidden={page !== i} importantForAccessibility={page === i ? 'auto' : 'no-hide-descendants'}>
           <Illustration page={i} />
