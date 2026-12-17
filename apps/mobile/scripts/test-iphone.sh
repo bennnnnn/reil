@@ -11,4 +11,4 @@ result="build/VeilUITests.xcresult"
 if [[ -e "$result" ]]; then result="build/VeilUITests-$(date +%s).xcresult"; fi
 xcodebuild test -workspace Veil.xcworkspace -scheme Veil -configuration Release \
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-  -resultBundlePath "$result" CODE_SIGNING_ALLOWED=NO
+  -resultBundlePath "$result"

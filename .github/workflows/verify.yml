@@ -32,6 +32,8 @@ jobs:
         run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --verbose --config /repo/.gitleaks.toml
   iphone:
     runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -41,12 +43,15 @@ jobs:
         with: { version: 9.15.9 }
       - working-directory: apps/mobile
         run: pnpm install --frozen-lockfile
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: '3.3' }
       - working-directory: apps/mobile/ios
-        run: pod install --deployment
+        run: |
+          gem install cocoapods --version 1.16.2 --no-document
+          pod _1.16.2_ install --deployment
       - working-directory: apps/mobile
         run: |
-          runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["name"].startswith("iOS ") and r["isAvailable"]][-1])')
-          xcrun simctl create "Veil iPhone 16 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$runtime"
+          xcrun simctl create "Veil iPhone 16 Pro Max" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-26-5
           bash scripts/test-iphone.sh
       - uses: actions/upload-artifact@v4
         if: always()
