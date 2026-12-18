@@ -144,6 +144,10 @@ private enum PendingCapture {
     try manager.copyItem(at: sourceURL, to: temporary)
     try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
     try manager.moveItem(at: temporary, to: destination)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    var protectedDestination = destination
+    try protectedDestination.setResourceValues(values)
     return try record(destination)
   }
 
