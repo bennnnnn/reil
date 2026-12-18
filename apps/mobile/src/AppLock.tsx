@@ -19,14 +19,18 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
   const [bio, setBio] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [cooldown, setCooldown] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     void SecureStore.getItemAsync(key).then(value => {
       if (live) { setHash(value); setLocked(!!value); onConfigured(!!value); setReady(true); }
-    }).catch(() => { if (live) setReady(true); });
+    }).catch(() => {
+      if (live) { setLocked(true); setLoadError(true); setReady(true); }
+    });
     return () => { live = false; };
-  }, [key]);
+  }, [key, loadAttempt]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       if (state === 'background' && hash) setLocked(true);
@@ -83,6 +87,13 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
     if (result.success) setLocked(false);
   }
   if (!ready) return null;
+  if (loadError) return (
+    <View style={{ flex: 1, backgroundColor: p.background, justifyContent: 'center', padding: 24, gap: 16 }}>
+      <Text accessibilityRole="header" style={{ textAlign: 'center', fontSize: 25, color: p.text, fontWeight: '600' }}>Veil is locked</Text>
+      <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: p.muted }}>Couldn’t verify your app lock. Try again.</Text>
+      <Action label="Retry" onPress={() => { setReady(false); setLoadError(false); setLoadAttempt(value => value + 1); }} primary />
+    </View>
+  );
   if (locked) return (
     <View style={{ flex: 1, backgroundColor: p.background, justifyContent: 'center', padding: 24, gap: 16 }}>
       <Text accessibilityRole="header" style={{ textAlign: 'center', fontSize: 25, color: p.text, fontWeight: '600' }}>Veil is locked</Text>
