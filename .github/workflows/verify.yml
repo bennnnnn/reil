@@ -23,6 +23,24 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm bundle
+  streaming-interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Python Tink
+        run: python -m pip install 'tink==1.16.1'
+      - name: Build pinned C++ streaming fixture
+        working-directory: apps/mobile/modules/veil-recovery/interop
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target veil_stream_tool --parallel 4
+      - name: Verify cross-language streaming behavior
+        working-directory: apps/mobile/modules/veil-recovery/interop
+        run: VEIL_STREAM_TOOL="$PWD/build/veil_stream_tool" python -m unittest -v interop_test
   auth:
     runs-on: ubuntu-latest
     timeout-minutes: 8
