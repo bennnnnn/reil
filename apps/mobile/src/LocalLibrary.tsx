@@ -124,7 +124,8 @@ export function LocalLibrary({
       additions.forEach((item) => {
         pendingCaptureUris.current.add(item.uri);
         if (item.veilUnstaged) unstagedCameraUris.current.add(item.uri);
-        if (!destinations.current.has(item.uri)) destinations.current.set(item.uri, null);
+        if (!destinations.current.has(item.uri))
+          destinations.current.set(item.uri, pending.find((capture) => capture.uri === item.uri)?.folderId ?? null);
       });
       copies.current = [...copies.current, ...additions];
       setJobs((old) => {
@@ -204,6 +205,7 @@ export function LocalLibrary({
     setError('');
     let captures: Asset[] = [];
     const savedBySource = new Map<string, Asset>();
+    const captureFolderId = folder?.id ?? null;
     try {
       const session = await auth!.getSession();
       if (session.data?.user.email !== email) throw new Error('Your session changed. Sign in again.');
@@ -225,7 +227,7 @@ export function LocalLibrary({
       }));
       const selected: Asset[] = [];
       for (const capture of captures) {
-        const saved = await recovery.storePendingCapture(capture.uri, owner.current, capture.name);
+        const saved = await recovery.storePendingCapture(capture.uri, owner.current, capture.name, captureFolderId);
         const asset: Asset = {
           uri: saved.uri, name: saved.name, size: saved.size, lastModified: saved.lastModified,
           ...(saved.unstaged ? { veilUnstaged: true } : {}),
@@ -236,7 +238,7 @@ export function LocalLibrary({
         if (saved.unstaged) unstagedCameraUris.current.add(saved.uri);
         else discardCopies([capture]);
       }
-      selected.forEach((asset) => destinations.current.set(asset.uri, folder?.id ?? null));
+      selected.forEach((asset) => destinations.current.set(asset.uri, captureFolderId));
       copies.current = [...copies.current, ...selected];
       setSource('Camera');
       setCameraChoice(false);
@@ -251,7 +253,7 @@ export function LocalLibrary({
           unstagedCameraUris.current.add(capture.uri);
           return { ...capture, veilUnstaged: true };
         });
-        recoveryAssets.forEach((asset) => destinations.current.set(asset.uri, folder?.id ?? null));
+        recoveryAssets.forEach((asset) => destinations.current.set(asset.uri, captureFolderId));
         copies.current = [...copies.current, ...recoveryAssets];
         setJobs((old) => [...old, ...recoveryAssets.map((asset) => ({
           uri: asset.uri, name: asset.name, bytes: asset.size ?? 0, sent: 0, state: 'Interrupted' as const,
@@ -343,6 +345,7 @@ export function LocalLibrary({
         const stored: Stored = JSON.parse(result.body);
         updateJob(current, { sent: stored.bytes, state: 'Saved locally' });
         copies.current = copies.current.filter((x) => x !== a);
+        const folderId = destinations.current.get(a.uri) ?? null;
         destinations.current.delete(a.uri);
         let keepCameraCache = unstagedCameraUris.current.has(a.uri);
         if (pendingCaptureUris.current.has(a.uri)) {
@@ -351,7 +354,7 @@ export function LocalLibrary({
             if (unstagedCameraUris.current.has(a.uri)) {
               const stageCapture = recovery?.storePendingCapture;
               if (!stageCapture) throw new Error('Protected camera staging is unavailable.');
-              const staged = await stageCapture(a.uri, owner.current, a.name);
+              const staged = await stageCapture(a.uri, owner.current, a.name, folderId);
               retained = staged.uri;
               keepCameraCache = !!staged.unstaged;
             }

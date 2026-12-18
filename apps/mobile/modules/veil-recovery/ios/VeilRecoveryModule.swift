@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 public final class VeilRecoveryModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VeilRecovery")
-    AsyncFunction("storePendingCapture") { (source: String, owner: String, name: String) throws -> [String: Any] in
-      try PendingCapture.store(source: source, owner: owner, name: name)
+    AsyncFunction("storePendingCapture") { (source: String, owner: String, name: String, folderId: String?) throws -> [String: Any] in
+      try PendingCapture.store(source: source, owner: owner, name: name, folderId: folderId)
     }
     AsyncFunction("listPendingCaptures") { (owner: String) throws -> [[String: Any]] in
       try PendingCapture.list(owner: owner)
@@ -110,6 +110,7 @@ private enum PendingCapture {
     var name: String
     var size: Int64
     var lastModified: Double
+    var folderId: String?
     var recordID: String?
   }
 
@@ -152,19 +153,21 @@ private enum PendingCapture {
     try protectedURL.setResourceValues(values)
   }
 
-  static func record(_ url: URL) throws -> [String: Any] {
+  static func record(_ url: URL, folderId: String? = nil) throws -> [String: Any] {
     let attributes = try manager.attributesOfItem(atPath: url.path)
     guard let separator = url.lastPathComponent.range(of: "__") else {
       throw NSError(domain: "VeilPendingCapture", code: 3)
     }
     let name = String(url.lastPathComponent[separator.upperBound...])
-    return ["uri": url.absoluteString, "name": name,
-            "size": attributes[.size] as? Int64 ?? 0,
-            "lastModified": ((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000,
-            "unstaged": false]
+    var row: [String: Any] = ["uri": url.absoluteString, "name": name,
+      "size": attributes[.size] as? Int64 ?? 0,
+      "lastModified": ((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000,
+      "unstaged": false]
+    if let folderId { row["folderId"] = folderId }
+    return row
   }
 
-  static func store(source: String, owner: String, name: String) throws -> [String: Any] {
+  static func store(source: String, owner: String, name: String, folderId: String?) throws -> [String: Any] {
     guard let sourceURL = URL(string: source), sourceURL.isFileURL else { throw NSError(domain: "VeilPendingCapture", code: 4) }
     let filename = try safeName(name)
     let dir = try directory(owner: owner)
@@ -178,6 +181,7 @@ private enum PendingCapture {
       name: filename,
       size: sourceAttributes[.size] as? Int64 ?? 0,
       lastModified: ((sourceAttributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000,
+      folderId: folderId,
       recordID: nil
     )
     var manifest = try readManifest(dir).filter { $0.source != item.source }
@@ -188,37 +192,46 @@ private enum PendingCapture {
       try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
       try manager.moveItem(at: temporary, to: destination)
     } catch {
-      return ["uri": sourceURL.absoluteString, "name": filename, "size": item.size,
-              "lastModified": item.lastModified, "unstaged": true]
+      if manager.fileExists(atPath: temporary.path) { try manager.removeItem(at: temporary) }
+      var row: [String: Any] = ["uri": sourceURL.absoluteString, "name": filename, "size": item.size,
+        "lastModified": item.lastModified, "unstaged": true]
+      if let folderId { row["folderId"] = folderId }
+      return row
     }
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
     var protectedDestination = destination
     try protectedDestination.setResourceValues(values)
-    manifest = manifest.filter { $0.source != item.source }
-    try? writeManifest(manifest, dir)
-    return try record(destination)
+    return try record(destination, folderId: folderId)
   }
 
   static func list(owner: String) throws -> [[String: Any]] {
     let dir = try directory(owner: owner)
+    removeAbandonedTemporaries(dir)
+    let manifest = try readManifest(dir)
     let staged = try manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-      .filter {
-        guard let id = captureID($0), $0.lastPathComponent.contains("__") else { return false }
+      .filter { url in
+        guard let id = captureID(url), url.lastPathComponent.contains("__") else { return false }
         return !manager.fileExists(atPath: dir.appendingPathComponent("." + id + ".uploaded").path)
+          && !manifest.contains(where: { $0.destination == url.absoluteString && $0.recordID != nil })
       }
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
-      .map(record)
+      .map { url -> [String: Any] in
+        let folderId = manifest.first(where: { $0.destination == url.absoluteString && $0.recordID == nil })?.folderId
+        return try record(url, folderId: folderId)
+      }
     let stagedURIs = Set(staged.compactMap { $0["uri"] as? String })
-    let unstaged = try readManifest(dir).compactMap { item -> [String: Any]? in
+    let unstaged = try manifest.compactMap { item -> [String: Any]? in
       guard item.recordID == nil else { return nil }
       let target = URL(string: item.destination)!
       if manager.fileExists(atPath: target.path) {
         guard !stagedURIs.contains(item.destination) else { return nil }
-        return try record(target)
+        return try record(target, folderId: item.folderId)
       }
-      return ["uri": item.source, "name": item.name, "size": item.size,
-              "lastModified": item.lastModified, "unstaged": true]
+      var row: [String: Any] = ["uri": item.source, "name": item.name, "size": item.size,
+        "lastModified": item.lastModified, "unstaged": true]
+      if let folderId = item.folderId { row["folderId"] = folderId }
+      return row
     }
     return staged + unstaged
   }
@@ -229,10 +242,20 @@ private enum PendingCapture {
     return UUID(uuidString: id) == nil ? nil : id
   }
 
+  private static func removeAbandonedTemporaries(_ dir: URL) {
+    guard let urls = try? manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+    let cutoff = Date().addingTimeInterval(-5 * 60)
+    for url in urls where url.lastPathComponent.range(of: #"^\.[0-9A-Fa-f-]{36}\.tmp$"#, options: .regularExpression) != nil {
+      if let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+         date < cutoff { try? manager.removeItem(at: url) }
+    }
+  }
+
   static func delete(owner: String, uri: String) throws {
     guard let url = URL(string: uri), url.isFileURL else { throw NSError(domain: "VeilPendingCapture", code: 5) }
     let dir = try directory(owner: owner)
-    if let item = try readManifest(dir).first(where: { $0.source == uri }) {
+    let manifest = try readManifest(dir)
+    if let item = manifest.first(where: { $0.source == uri }) {
       let cache = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
         .appendingPathComponent("ImagePicker", isDirectory: true)
       guard url.standardizedFileURL.path.hasPrefix(cache.standardizedFileURL.path + "/") else {
@@ -252,12 +275,15 @@ private enum PendingCapture {
       throw NSError(domain: "VeilPendingCapture", code: 6)
     }
     if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+    if manifest.contains(where: { $0.destination == uri }) {
+      try writeManifest(manifest.filter { $0.destination != uri }, dir)
+    }
   }
 
   static func markUploaded(owner: String, uri: String, recordID: String) throws {
     guard let url = URL(string: uri), url.isFileURL, !recordID.isEmpty else { throw NSError(domain: "VeilPendingCapture", code: 7) }
     let dir = try directory(owner: owner)
-    if let index = try readManifest(dir).firstIndex(where: { $0.source == uri }) {
+    if let index = try readManifest(dir).firstIndex(where: { $0.source == uri || $0.destination == uri }) {
       var manifest = try readManifest(dir)
       manifest[index].recordID = recordID
       try writeManifest(manifest, dir)

@@ -41,7 +41,7 @@ class VeilRecoveryModule : Module() {
       check(enabled())
       verify(File(context.noBackupFilesDir, "veil-fixture-pair"))
     }
-    AsyncFunction("storePendingCapture") { source: String, owner: String, name: String ->
+    AsyncFunction("storePendingCapture") { source: String, owner: String, name: String, folderId: String? ->
       val directory = pendingDirectory(owner)
       val safeName = File(name).name.also { require(it.isNotBlank() && it != "." && it != "..") }
       val id = UUID.randomUUID().toString()
@@ -51,6 +51,7 @@ class VeilRecoveryModule : Module() {
       require(sourceFile.isFile)
       val item = JSONObject().put("source", source).put("destination", android.net.Uri.fromFile(destination).toString())
         .put("name", safeName).put("size", sourceFile.length()).put("lastModified", sourceFile.lastModified())
+        .put("folderId", folderId ?: JSONObject.NULL)
       val manifest = readPending(directory)
       for (i in manifest.length() - 1 downTo 0) if (manifest.getJSONObject(i).optString("source") == source) manifest.remove(i)
       manifest.put(item)
@@ -59,29 +60,44 @@ class VeilRecoveryModule : Module() {
         sourceFile.inputStream().use { input -> temporary.outputStream().use { input.copyTo(it) } }
         check(temporary.renameTo(destination))
       } catch (_: Exception) {
+        if (temporary.exists()) check(temporary.delete())
         return@AsyncFunction mapOf("uri" to source, "name" to safeName, "size" to sourceFile.length(),
-          "lastModified" to sourceFile.lastModified(), "unstaged" to true)
+          "lastModified" to sourceFile.lastModified(), "folderId" to folderId, "unstaged" to true)
       }
-      for (i in manifest.length() - 1 downTo 0) if (manifest.getJSONObject(i).optString("source") == source) manifest.remove(i)
-      runCatching { writePending(directory, manifest) }
-      pendingRecord(destination)
+      pendingRecord(destination, folderId)
     }
     AsyncFunction("listPendingCaptures") { owner: String ->
       val directory = pendingDirectory(owner)
+      removeAbandonedTemporaries(directory)
+      val manifest = readPending(directory)
       val staged = directory.listFiles().orEmpty().filter {
-        it.isFile && it.name.contains("__") && !File(directory, ".${it.name.substringBefore("__")}.uploaded").exists()
+        val uri = android.net.Uri.fromFile(it).toString()
+        val completed = (0 until manifest.length()).any { index ->
+          val row = manifest.getJSONObject(index)
+          row.optString("destination") == uri && row.has("recordId")
+        }
+        it.isFile && it.name.contains("__") && !completed &&
+          !File(directory, ".${it.name.substringBefore("__")}.uploaded").exists()
       }.sortedBy { it.name }
+      val stagedRows = staged.map { file ->
+        val uri = android.net.Uri.fromFile(file).toString()
+        val row = (0 until manifest.length()).asSequence().map { manifest.getJSONObject(it) }
+          .firstOrNull { it.optString("destination") == uri && !it.has("recordId") }
+        pendingRecord(file, row?.optString("folderId")?.takeUnless { it.isBlank() || it == "null" })
+      }
       val stagedUris = staged.map { android.net.Uri.fromFile(it).toString() }.toSet()
-      val unstaged = (0 until readPending(directory).length()).mapNotNull { i ->
-        val row = readPending(directory).getJSONObject(i)
+      val unstaged = (0 until manifest.length()).mapNotNull { i ->
+        val row = manifest.getJSONObject(i)
         if (row.has("recordId")) return@mapNotNull null
         val target = File(URI(row.getString("destination")))
         if (target.isFile) {
-          if (row.getString("destination") in stagedUris) null else pendingRecord(target)
+          if (row.getString("destination") in stagedUris) null
+          else pendingRecord(target, row.optString("folderId").takeUnless { it.isBlank() || it == "null" })
         } else mapOf("uri" to row.getString("source"), "name" to row.getString("name"),
-          "size" to row.getLong("size"), "lastModified" to row.getLong("lastModified"), "unstaged" to true)
+          "size" to row.getLong("size"), "lastModified" to row.getLong("lastModified"),
+          "folderId" to row.optString("folderId").takeUnless { it.isBlank() || it == "null" }, "unstaged" to true)
       }
-      staged.map { pendingRecord(it) } + unstaged
+      stagedRows + unstaged
     }
     AsyncFunction("deletePendingCapture") { owner: String, uri: String ->
       val directory = pendingDirectory(owner).canonicalFile
@@ -93,6 +109,14 @@ class VeilRecoveryModule : Module() {
           val cache = File(context.cacheDir, "ImagePicker").canonicalFile
           require(source.path.startsWith(cache.path + File.separator))
           if (source.exists()) check(source.delete())
+          manifest.remove(i)
+          writePending(directory, manifest)
+          return@AsyncFunction
+        }
+        if (row.optString("destination") == uri) {
+          val target = File(URI(uri)).canonicalFile
+          require(target.parentFile == directory && target.name.contains("__"))
+          if (target.exists()) check(target.delete())
           manifest.remove(i)
           writePending(directory, manifest)
           return@AsyncFunction
@@ -113,7 +137,7 @@ class VeilRecoveryModule : Module() {
       val manifest = readPending(directory)
       for (i in 0 until manifest.length()) {
         val row = manifest.getJSONObject(i)
-        if (row.optString("source") == uri) {
+        if (row.optString("source") == uri || row.optString("destination") == uri) {
           row.put("recordId", recordId)
           writePending(directory, manifest)
           return@AsyncFunction
@@ -159,13 +183,17 @@ class VeilRecoveryModule : Module() {
     previous.delete()
   }
 
-  private fun pendingRecord(file: File) = mapOf(
-    "uri" to android.net.Uri.fromFile(file).toString(),
-    "name" to file.name.substringAfter("__"),
-    "size" to file.length(),
-    "lastModified" to file.lastModified(),
-    "unstaged" to false
+  private fun pendingRecord(file: File, folderId: String? = null): Map<String, Any?> = mapOf(
+    "uri" to android.net.Uri.fromFile(file).toString(), "name" to file.name.substringAfter("__"),
+    "size" to file.length(), "lastModified" to file.lastModified(), "folderId" to folderId, "unstaged" to false
   )
+
+  private fun removeAbandonedTemporaries(directory: File) {
+    val cutoff = System.currentTimeMillis() - 5 * 60 * 1000
+    directory.listFiles().orEmpty().filter {
+      it.isFile && it.name.matches(Regex("\\.[0-9a-fA-F-]{36}\\.tmp")) && it.lastModified() < cutoff
+    }.forEach { it.delete() }
+  }
 
   // The separators and ASCII fields are fixed for this local synthetic profile.
   private fun binding(version: UUID, item: Fixture) =
