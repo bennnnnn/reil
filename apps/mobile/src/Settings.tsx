@@ -219,7 +219,7 @@ export function Settings({
         )}
         {page === 'On-device storage' &&
           detail(
-            'The picker temporarily copies selected files onto this device. Veil clears those copies after upload or when you cancel the selection.',
+            'The picker temporarily copies selected files onto this device. Veil clears those copies after upload or when you cancel the selection. Direct camera captures stay protected on this device until a cloud-verified copy is available. You can discard an interrupted capture from Transfers.',
           )}
         {page === 'Help' &&
           group(

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Picker from 'expo-document-picker';
 import * as Media from 'expo-image-picker';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -59,7 +59,6 @@ export function LocalLibrary({
   const [options, setOptions] = useState(false);
   const [credential, setCredential] = useState('');
   const [files, setFiles] = useState<Stored[] | null>(null);
-  const [picked, setPicked] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -71,7 +70,7 @@ export function LocalLibrary({
   );
   const [cameraChoice, setCameraChoice] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  const target = useRef<string | null>(null);
+  const destinations = useRef(new Map<string, string | null>());
   const copies = useRef<Asset[]>([]);
   const pendingCaptureUris = useRef(new Set<string>());
   const owner = useRef('');
@@ -119,6 +118,7 @@ export function LocalLibrary({
         uri: item.uri, name: item.name, size: item.size, lastModified: item.lastModified,
       }));
       pendingCaptureUris.current = new Set(restored.map((item) => item.uri));
+      restored.forEach((item) => destinations.current.set(item.uri, null));
       copies.current = restored;
       setJobs(restored.map((item) => ({
         uri: item.uri, name: item.name, bytes: item.size ?? 0, sent: 0, state: 'Interrupted',
@@ -175,12 +175,11 @@ export function LocalLibrary({
         discardCopies(selected);
         throw new Error('Choose files up to 20 MiB each.');
       }
-      discardCopies(copies.current);
-      copies.current = selected;
-      setPicked(selected);
+      selected.forEach((asset) => destinations.current.set(asset.uri, folder?.id ?? null));
+      copies.current = [...copies.current, ...selected];
       setSource(photos ? 'Photos & videos' : 'Choose files');
       setScreen('Home');
-      setTimeout(() => void upload(), 0);
+      setTimeout(() => void upload(false, selected), 0);
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t open Files.');
     } finally {
@@ -223,13 +222,12 @@ export function LocalLibrary({
         pendingCaptureUris.current.add(saved.uri);
       }
       discardCopies(captures);
-      discardCopies(copies.current);
-      copies.current = selected;
-      setPicked(selected);
+      selected.forEach((asset) => destinations.current.set(asset.uri, folder?.id ?? null));
+      copies.current = [...copies.current, ...selected];
       setSource('Camera');
       setCameraChoice(false);
       setScreen('Home');
-      setTimeout(() => void upload(), 0);
+      setTimeout(() => void upload(false, selected), 0);
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t open the camera.');
     } finally {
@@ -260,31 +258,32 @@ export function LocalLibrary({
     if (alive.current)
       setJobs((previous) => previous.map((j) => (j.uri === uri ? { ...j, ...patch } : j)));
   }
-  async function upload(retry = false) {
-    if (working.current || !copies.current.length) return;
+  async function upload(retry = false, requested?: Asset[]) {
+    const batch = requested ?? copies.current;
+    if (working.current || !batch.length) return;
+    const batchUris = new Set(batch.map((asset) => asset.uri));
     working.current = true;
     setBusy(true);
     setError('');
     const abort = new AbortController();
     controller.current = abort;
     if (!retry) {
-      target.current = folder?.id ?? null;
-      setJobs(
-        copies.current.map((a) => ({
+      setJobs((previous) => [
+        ...previous.filter((job) => !batchUris.has(job.uri)),
+        ...batch.map((a) => ({
           uri: a.uri,
           name: a.name,
           bytes: a.size ?? new File(a.uri).size,
           sent: 0,
-          state: 'Queued',
+          state: 'Queued' as const,
         })),
-      );
+      ]);
     }
-    setPicked([]);
     setTransfers(false);
     setScreen('Home');
     let current = '';
     try {
-      for (const a of [...copies.current]) {
+      for (const a of [...batch]) {
         current = a.uri;
         updateJob(current, { state: 'Uploading', sent: 0 });
         const file = new File(a.uri);
@@ -297,7 +296,9 @@ export function LocalLibrary({
               Cookie: await auth!.getCookie(),
               'X-Veil-Name': encodeURIComponent(a.name),
               'X-Veil-Account': owner.current,
-              ...(target.current ? { 'X-Veil-Folder': target.current } : {}),
+              ...(destinations.current.get(a.uri)
+                ? { 'X-Veil-Folder': destinations.current.get(a.uri)! }
+                : {}),
             },
             onProgress: ({ bytesSent, totalBytes }) =>
               updateJob(a.uri, {
@@ -310,9 +311,12 @@ export function LocalLibrary({
         const stored: Stored = JSON.parse(result.body);
         updateJob(current, { sent: stored.bytes, state: 'Saved locally' });
         copies.current = copies.current.filter((x) => x !== a);
+        destinations.current.delete(a.uri);
         if (pendingCaptureUris.current.has(a.uri)) {
-          try { await recovery?.deletePendingCapture?.(owner.current, a.uri); } catch { /* Keep the saved upload successful if local cleanup is unavailable. */ }
-          pendingCaptureUris.current.delete(a.uri);
+          try {
+            await recovery?.markPendingCaptureUploaded?.(owner.current, a.uri, stored.id);
+            pendingCaptureUris.current.delete(a.uri);
+          } catch { /* Retain the camera original if its local receipt cannot be recorded. */ }
         }
         discardCopies([a]);
         if (alive.current)
@@ -324,15 +328,20 @@ export function LocalLibrary({
       if (abort.signal.aborted) {
         if (alive.current)
           setJobs((old) =>
-            old.map((j) => (j.state === 'Saved locally' ? j : { ...j, state: 'Cancelled' })),
+            old.map((j) => batchUris.has(j.uri) && j.state !== 'Saved locally'
+              ? { ...j, state: 'Cancelled' } : j),
           );
-        const retained = copies.current.filter((asset) => pendingCaptureUris.current.has(asset.uri));
-        const transient = copies.current.filter((asset) => !pendingCaptureUris.current.has(asset.uri));
+        const retained = copies.current.filter((asset) =>
+          !batchUris.has(asset.uri) || pendingCaptureUris.current.has(asset.uri),
+        );
+        const transient = copies.current.filter((asset) =>
+          batchUris.has(asset.uri) && !pendingCaptureUris.current.has(asset.uri),
+        );
         discardCopies(transient);
         copies.current = retained;
         if (retained.length && alive.current)
           setJobs((old) => old.map((job) =>
-            pendingCaptureUris.current.has(job.uri) && job.state !== 'Saved locally'
+            batchUris.has(job.uri) && pendingCaptureUris.current.has(job.uri) && job.state !== 'Saved locally'
               ? { ...job, state: 'Interrupted' } : job,
           ));
       } else updateJob(current, { state: 'Interrupted' });
@@ -360,17 +369,32 @@ export function LocalLibrary({
       setJobs((old) => old.map((job) => pendingCaptureUris.current.has(job.uri)
         ? { ...job, state: 'Interrupted' } : job));
   }
+  function discardFailedCapture() {
+    const failed = jobs.find((job) => job.state === 'Interrupted' && pendingCaptureUris.current.has(job.uri));
+    const deleteCapture = recovery?.deletePendingCapture;
+    if (!failed || !deleteCapture) return;
+    Alert.alert(
+      'Discard camera capture?',
+      'This removes the only Veil copy of this capture from this device.',
+      [
+        { text: 'Keep capture', style: 'cancel' },
+        {
+          text: 'Discard capture',
+          style: 'destructive',
+          onPress: () => {
+            void deleteCapture(owner.current, failed.uri).then(() => {
+              pendingCaptureUris.current.delete(failed.uri);
+              destinations.current.delete(failed.uri);
+              copies.current = copies.current.filter((asset) => asset.uri !== failed.uri);
+              setJobs((old) => old.filter((job) => job.uri !== failed.uri));
+            }).catch(() => setError('Couldn’t discard this capture. Try again.'));
+          },
+        },
+      ],
+    );
+  }
   function nav(next: typeof screen) {
-    if (
-      (busy || (copies.current.length && jobs.some((j) => j.state === 'Interrupted'))) &&
-      next === 'Add'
-    )
-      return;
-    if (picked.length) {
-      discardCopies(copies.current);
-      copies.current = [];
-    }
-    setPicked([]);
+    if (busy && next === 'Add') return;
     setError('');
 
     setOptions(false);
@@ -471,6 +495,8 @@ export function LocalLibrary({
                       close={() => setTransfers(false)}
                       retry={() => void upload(true)}
                       cancel={cancelTransfer}
+                      canDiscardCapture={jobs.some((job) => job.state === 'Interrupted' && pendingCaptureUris.current.has(job.uri))}
+                      discardCapture={discardFailedCapture}
                       clear={() => {
                         setTransfers(false);
                         setJobs([]);

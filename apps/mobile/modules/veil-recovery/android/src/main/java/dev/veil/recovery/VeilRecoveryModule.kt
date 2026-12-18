@@ -57,14 +57,28 @@ class VeilRecoveryModule : Module() {
       pendingRecord(destination)
     }
     AsyncFunction("listPendingCaptures") { owner: String ->
-      pendingDirectory(owner).listFiles().orEmpty().filter { it.isFile && it.name.contains("__") }
-        .sortedBy { it.name }.map { pendingRecord(it) }
+      val directory = pendingDirectory(owner)
+      directory.listFiles().orEmpty().filter {
+        it.isFile && it.name.contains("__") &&
+          !File(directory, ".${it.name.substringBefore("__")}.uploaded").exists()
+      }.sortedBy { it.name }.map { pendingRecord(it) }
     }
     AsyncFunction("deletePendingCapture") { owner: String, uri: String ->
       val directory = pendingDirectory(owner).canonicalFile
       val target = File(URI(uri)).canonicalFile
       require(target.parentFile == directory && target.name.contains("__"))
       if (target.exists()) check(target.delete())
+    }
+    AsyncFunction("markPendingCaptureUploaded") { owner: String, uri: String, recordId: String ->
+      val directory = pendingDirectory(owner).canonicalFile
+      val target = File(URI(uri)).canonicalFile
+      require(target.parentFile == directory && target.isFile && recordId.isNotBlank())
+      val id = target.name.substringBefore("__")
+      UUID.fromString(id)
+      val temporary = File(directory, ".$id.uploaded.tmp")
+      val receipt = File(directory, ".$id.uploaded")
+      temporary.writeText(recordId)
+      check(temporary.renameTo(receipt))
     }
   }
 

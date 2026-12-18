@@ -47,10 +47,13 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
   }, [key, loadAttempt]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'background' && hash) setLocked(true);
+      if (state === 'background') {
+        if (enroll) { setEnroll(0); setDraft(''); setPin(''); setError(''); }
+        if (hash) setLocked(true);
+      }
     });
     return () => sub.remove();
-  }, [hash]);
+  }, [hash, enroll]);
   useEffect(() => {
     if (enrollRequest > 0) { setEnroll(1); setPin(''); setError(''); }
   }, [enrollRequest]);

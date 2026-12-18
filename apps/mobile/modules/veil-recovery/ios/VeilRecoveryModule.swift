@@ -16,6 +16,9 @@ public final class VeilRecoveryModule: Module {
     AsyncFunction("deletePendingCapture") { (owner: String, uri: String) throws in
       try PendingCapture.delete(owner: owner, uri: uri)
     }
+    AsyncFunction("markPendingCaptureUploaded") { (owner: String, uri: String, recordID: String) throws in
+      try PendingCapture.markUploaded(owner: owner, uri: uri, recordID: recordID)
+    }
 #if DEBUG || targetEnvironment(simulator)
     Constant("available") { true }
     Constant("openAtLaunch") { ProcessInfo.processInfo.arguments.contains("-VeilRecovery") }
@@ -154,9 +157,18 @@ private enum PendingCapture {
   static func list(owner: String) throws -> [[String: Any]] {
     let dir = try directory(owner: owner)
     return try manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-      .filter { $0.lastPathComponent.contains("__") }
+      .filter {
+        guard let id = captureID($0), $0.lastPathComponent.contains("__") else { return false }
+        return !manager.fileExists(atPath: dir.appendingPathComponent("." + id + ".uploaded").path)
+      }
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
       .map(record)
+  }
+
+  static func captureID(_ url: URL) -> String? {
+    guard let separator = url.lastPathComponent.range(of: "__") else { return nil }
+    let id = String(url.lastPathComponent[..<separator.lowerBound])
+    return UUID(uuidString: id) == nil ? nil : id
   }
 
   static func delete(owner: String, uri: String) throws {
@@ -166,6 +178,23 @@ private enum PendingCapture {
       throw NSError(domain: "VeilPendingCapture", code: 6)
     }
     if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+  }
+
+  static func markUploaded(owner: String, uri: String, recordID: String) throws {
+    guard let url = URL(string: uri), url.isFileURL, !recordID.isEmpty,
+          let id = captureID(url) else { throw NSError(domain: "VeilPendingCapture", code: 7) }
+    let dir = try directory(owner: owner)
+    guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/"),
+          manager.fileExists(atPath: url.path) else { throw NSError(domain: "VeilPendingCapture", code: 8) }
+    let temporary = dir.appendingPathComponent("." + id + ".uploaded.tmp")
+    let receipt = dir.appendingPathComponent("." + id + ".uploaded")
+    try Data(recordID.utf8).write(to: temporary, options: [.completeFileProtection, .atomic])
+    try manager.moveItem(at: temporary, to: receipt)
+    try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: receipt.path)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    var protectedReceipt = receipt
+    try protectedReceipt.setResourceValues(values)
   }
 }
 

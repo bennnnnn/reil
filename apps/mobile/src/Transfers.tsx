@@ -20,6 +20,8 @@ export function Transfers({
   retry,
   cancel,
   clear,
+  canDiscardCapture,
+  discardCapture,
 }: {
   jobs: Job[];
   open: boolean;
@@ -28,6 +30,8 @@ export function Transfers({
   retry: () => void;
   cancel: () => void;
   clear: () => void;
+  canDiscardCapture: boolean;
+  discardCapture: () => void;
 }) {
   const p = usePalette();
   useEffect(() => {
@@ -39,22 +43,15 @@ export function Transfers({
   if (!jobs.length) return null;
   const failed = jobs.find((j) => j.state === 'Interrupted'),
     cancelled = jobs.some((j) => j.state === 'Cancelled');
-  const active = failed
-    ? undefined
-    : (jobs.find((j) => j.state === 'Uploading' || j.state === 'Saving') ??
-      jobs.find((j) => j.state === 'Queued'));
+  const active = jobs.find((j) => j.state === 'Uploading' || j.state === 'Saving') ??
+    jobs.find((j) => j.state === 'Queued');
   const size = jobs.reduce((n, j) => n + j.bytes, 0),
     sent = jobs.reduce((n, j) => n + j.sent, 0);
   const percent = size ? Math.floor((100 * sent) / size) : 0;
-  const title = failed
-    ? 'Upload interrupted'
-    : active
-      ? active.state === 'Saving'
-        ? 'Saving local copy'
-        : 'Uploading'
-      : cancelled
-        ? 'Upload cancelled'
-        : 'Saved locally';
+  const title = active
+    ? active.state === 'Saving' ? 'Saving local copy' : 'Uploading'
+    : failed ? 'Upload interrupted'
+      : cancelled ? 'Upload cancelled' : 'Saved locally';
   return (
     <>
       <Pressable
@@ -120,6 +117,7 @@ export function Transfers({
             />
           ))}
           {failed && <Action primary label="Retry" onPress={retry} />}
+          {failed && canDiscardCapture && <Action label="Discard capture" onPress={discardCapture} />}
           {active || failed ? (
             <Action label="Cancel upload" onPress={cancel} />
           ) : (

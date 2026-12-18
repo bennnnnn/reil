@@ -18,6 +18,7 @@ type RecoveryBridge = {
     uri: string; name: string; size: number; lastModified: number;
   }>>;
   deletePendingCapture?: (owner: string, uri: string) => Promise<void>;
+  markPendingCaptureUploaded?: (owner: string, uri: string, recordId: string) => Promise<void>;
 };
 export const recovery = requireOptionalNativeModule<RecoveryBridge>('VeilRecovery');
 
