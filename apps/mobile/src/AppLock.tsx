@@ -19,13 +19,27 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
   const [bio, setBio] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [cooldown, setCooldown] = useState(0);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
-    void SecureStore.getItemAsync(key).then(value => {
-      if (live) { setHash(value); setLocked(!!value); onConfigured(!!value); setReady(true); }
+    void Promise.all([
+      SecureStore.getItemAsync(key),
+      SecureStore.getItemAsync(key + '.attempts'),
+      SecureStore.getItemAsync(key + '.cooldown-until'),
+    ]).then(([value, storedAttempts, storedDeadline]) => {
+      if (!live) return;
+      const deadline = Number(storedDeadline) || 0;
+      const remaining = Math.ceil(Math.max(0, deadline - Date.now()) / 1000);
+      setHash(value);
+      setLocked(!!value);
+      setAttempts(remaining ? 0 : Math.min(4, Math.max(0, Number(storedAttempts) || 0)));
+      setCooldownUntil(remaining ? deadline : 0);
+      setCooldown(remaining);
+      onConfigured(!!value);
+      setReady(true);
     }).catch(() => {
       if (live) { setLocked(true); setLoadError(true); setReady(true); }
     });
@@ -45,9 +59,20 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
   }, [key]);
   useEffect(() => {
     if (!cooldown) return;
-    const timer = setInterval(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    const timer = setInterval(() => {
+      const remaining = Math.ceil(Math.max(0, cooldownUntil - Date.now()) / 1000);
+      setCooldown(remaining);
+      if (remaining === 0) {
+        setCooldownUntil(0);
+        setAttempts(0);
+        void Promise.all([
+          SecureStore.deleteItemAsync(key + '.attempts'),
+          SecureStore.deleteItemAsync(key + '.cooldown-until'),
+        ]).catch(() => { setLocked(true); setLoadError(true); });
+      }
+    }, 1000);
     return () => clearInterval(timer);
-  }, [cooldown]);
+  }, [cooldown, cooldownUntil, key]);
 
   async function submitDigit(value: string) {
     if (cooldown) return;
@@ -62,13 +87,34 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
     if (enroll === 2) {
       if (computed !== draft) { setEnroll(1); setError('PINs don’t match. Try again.'); return; }
       await SecureStore.setItemAsync(key, computed);
+      await SecureStore.deleteItemAsync(key + '.attempts');
+      await SecureStore.deleteItemAsync(key + '.cooldown-until');
       setHash(computed); onConfigured(true); setDraft(''); setEnroll(0); return;
     }
-    if (computed === hash) { setLocked(false); setAttempts(0); return; }
+    if (computed === hash) {
+      try {
+        await SecureStore.deleteItemAsync(key + '.attempts');
+        await SecureStore.deleteItemAsync(key + '.cooldown-until');
+        setLocked(false); setAttempts(0); setCooldown(0); setCooldownUntil(0);
+      } catch { setLoadError(true); }
+      return;
+    }
     const count = attempts + 1;
-    setAttempts(count);
-    setError('Incorrect PIN.');
-    if (count >= 5) { setCooldown(30); setAttempts(0); }
+    try {
+      if (count >= 5) {
+        const deadline = Date.now() + 30_000;
+        await SecureStore.setItemAsync(key + '.cooldown-until', String(deadline));
+        await SecureStore.setItemAsync(key + '.attempts', '0');
+        setCooldownUntil(deadline);
+        setCooldown(30);
+        setAttempts(0);
+        setError('Incorrect PIN.');
+      } else {
+        await SecureStore.setItemAsync(key + '.attempts', String(count));
+        setAttempts(count);
+        setError('Incorrect PIN.');
+      }
+    } catch { setLoadError(true); }
   }
   async function enableBiometric() {
     const available = await LocalAuthentication.hasHardwareAsync();
@@ -84,7 +130,13 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
       promptMessage: 'Unlock Veil',
       cancelLabel: 'Use PIN',
     });
-    if (result.success) setLocked(false);
+    if (result.success) {
+      try {
+        await SecureStore.deleteItemAsync(key + '.attempts');
+        await SecureStore.deleteItemAsync(key + '.cooldown-until');
+        setAttempts(0); setCooldown(0); setCooldownUntil(0); setLocked(false);
+      } catch { setLoadError(true); }
+    }
   }
   if (!ready) return null;
   if (loadError) return (
