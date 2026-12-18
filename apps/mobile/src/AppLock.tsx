@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -22,6 +22,7 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const consumedEnrollRequest = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -55,8 +56,13 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
     return () => sub.remove();
   }, [hash, enroll]);
   useEffect(() => {
-    if (enrollRequest > 0) { setEnroll(hash ? 3 : 1); setPin(''); setError(''); }
-  }, [enrollRequest, hash]);
+    if (enrollRequest > 0 && ready && consumedEnrollRequest.current !== enrollRequest) {
+      consumedEnrollRequest.current = enrollRequest;
+      setEnroll(hash ? 3 : 1);
+      setPin('');
+      setError('');
+    }
+  }, [enrollRequest, hash, ready]);
   useEffect(() => {
     void SecureStore.getItemAsync(key + '.bio').then(v => setBio(v === '1')).catch(() => {});
   }, [key]);

@@ -2,6 +2,7 @@ package dev.veil.mobile
 
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -17,6 +18,21 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+  }
+
+  override fun onPause() {
+    // Android captures the task preview as the activity leaves the foreground.
+    // Secure the native window before that snapshot, even when the in-app lock is off.
+    window.setFlags(
+      WindowManager.LayoutParams.FLAG_SECURE,
+      WindowManager.LayoutParams.FLAG_SECURE
+    )
+    super.onPause()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
   }
 
   /**

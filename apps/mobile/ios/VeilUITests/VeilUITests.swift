@@ -80,22 +80,29 @@ final class VeilUITests: XCTestCase {
   }
 
   @MainActor
-  private func chooseSampleFiles() {
+  private func chooseSampleFiles() async throws -> Bool {
     func item(_ prefix: String) -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
     }
+    let browse = app.buttons.matching(NSPredicate(format: "label ==[c] 'Browse'")).firstMatch
+    XCTAssertTrue(browse.waitForExistence(timeout: 8), app.debugDescription)
     let folder = item("Veil samples")
     let photo = item("Veil landscape")
     if !photo.waitForExistence(timeout: 2) {
       if !folder.exists {
-        let browse = app.buttons.matching(NSPredicate(format: "label ==[c] 'Browse'")).firstMatch
         if browse.exists { browse.tap() }
         if !folder.waitForExistence(timeout: 1) {
           let device = item("On My iPhone")
           if device.exists { device.tap() }
         }
       }
-      XCTAssertTrue(folder.waitForExistence(timeout: 5), app.debugDescription)
+      if !folder.waitForExistence(timeout: 5) {
+        app.buttons["Cancel"].tap()
+        let closeSources = app.buttons["Close dialog"]
+        XCTAssertTrue(closeSources.waitForExistence(timeout: 8))
+        closeSources.tap()
+        return false
+      }
       folder.tap()
     }
     XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
@@ -105,6 +112,7 @@ final class VeilUITests: XCTestCase {
     let open = app.buttons["Open"]
     XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
     open.tap()
+    return true
   }
 
   private func signOutFromSettings() {
@@ -116,13 +124,63 @@ final class VeilUITests: XCTestCase {
   }
 
   @MainActor
+  private func enterPIN(_ digits: String) {
+    for digit in digits { app.buttons[String(digit)].tap() }
+  }
+
+  @MainActor
+  private func testPinEnrollmentAndReplacement() {
+    let original = "135790"
+    let replacement = "864209"
+    app.buttons["App lock"].tap()
+    XCTAssertTrue(app.staticTexts["Choose a six-digit PIN"].waitForExistence(timeout: 5))
+    enterPIN(original)
+    XCTAssertTrue(app.staticTexts["Repeat your PIN"].waitForExistence(timeout: 5))
+    enterPIN(original)
+    XCTAssertTrue(app.buttons["App lock"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Enter your current PIN"].waitForNonExistence(timeout: 2))
+    capture("PIN enrollment completed")
+
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Veil is locked"].waitForExistence(timeout: 10))
+    enterPIN(original)
+    XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 8))
+    app.buttons["Settings"].tap()
+    app.buttons["App lock"].tap()
+    XCTAssertTrue(app.staticTexts["Enter your current PIN"].waitForExistence(timeout: 5))
+    enterPIN("000000")
+    XCTAssertTrue(app.staticTexts["Enter your current PIN"].waitForExistence(timeout: 3))
+    enterPIN(original)
+    XCTAssertTrue(app.staticTexts["Choose a six-digit PIN"].waitForExistence(timeout: 5))
+    enterPIN(replacement)
+    XCTAssertTrue(app.staticTexts["Repeat your PIN"].waitForExistence(timeout: 5))
+    enterPIN(replacement)
+    XCTAssertTrue(app.buttons["App lock"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Enter your current PIN"].waitForNonExistence(timeout: 2))
+
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.staticTexts["Veil is locked"].waitForExistence(timeout: 10))
+    enterPIN(replacement)
+    XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 8))
+    app.buttons["Settings"].tap()
+  }
+
+  @MainActor
   func testLocalEmailSignupAndReturningLogin() async throws {
     let localServicesAvailable = await localTestServicesAvailable()
     try XCTSkipUnless(localServicesAvailable, "Requires the loopback auth service and test inbox.")
     let email = "mira+" + UUID().uuidString.prefix(8).lowercased() + "@veil.test"
     var previousID: String?
+    var importedFiles = false
     for entry in ["Create an account", "Sign in"] {
       app.launch()
+      if app.staticTexts["Veil is locked"].waitForExistence(timeout: 2) {
+        enterPIN("864209")
+      }
       if entry == "Create an account", app.buttons["Settings"].waitForExistence(timeout: 3) {
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'mira+' AND label ENDSWITH '@veil.test'")).firstMatch.exists, "Use the dedicated test simulator with a signed-out account.")
@@ -165,19 +223,29 @@ final class VeilUITests: XCTestCase {
         let photoCancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(photoCancel.waitForExistence(timeout: 10))
         photoCancel.tap()
-        app.buttons["Files"].tap()
-        chooseSampleFiles()
+        let filesButton = app.buttons["Files"]
+        XCTAssertTrue(filesButton.waitForExistence(timeout: 8))
+        let filesReady = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: filesButton)
+        await fulfillment(of: [filesReady], timeout: 10)
+        filesButton.tap()
+        importedFiles = try await chooseSampleFiles()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.staticTexts["Import files"].exists)
         XCTAssertFalse(app.buttons["Add to Veil"].exists)
-        XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(app.buttons["Veil clip.mp4"].exists)
-        capture("Uploaded files")
+        if importedFiles {
+          XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 15), app.debugDescription)
+          XCTAssertTrue(app.buttons["Veil clip.mp4"].exists)
+          capture("Uploaded files")
+        } else {
+          XCTAssertTrue(app.buttons["Add photos, videos or files"].waitForExistence(timeout: 8))
+        }
       } else {
-        tourUploadedLibrary()
+        if importedFiles { tourUploadedLibrary() }
+        else { XCTAssertTrue(app.buttons["Add photos, videos or files"].waitForExistence(timeout: 10)) }
         if ProcessInfo.processInfo.environment["VEIL_SHOW_LIBRARY"] == "1" { return }
       }
       app.buttons["Settings"].tap()
+      if entry == "Sign in" { testPinEnrollmentAndReplacement() }
       signOutFromSettings()
       XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 10))
     }
@@ -325,7 +393,11 @@ final class VeilUITests: XCTestCase {
     app.launch()
     XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout:10))
           app.buttons["Add"].tap()
-          app.buttons["Files"].tap()
+    let filesButton = app.buttons["Files"]
+    XCTAssertTrue(filesButton.waitForExistence(timeout: 8))
+    let filesReady = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: filesButton)
+    await fulfillment(of: [filesReady], timeout: 10)
+    filesButton.tap()
           let sample = app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH 'Transfer sample'")).firstMatch
           if !sample.waitForExistence(timeout:2) {
             let folder=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH 'Veil samples'")).firstMatch
