@@ -1,0 +1,42 @@
+{
+  "name": "@veil/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "bundle": "expo export --platform all",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@better-auth/expo": "1.7.30",
+    "better-auth": "1.7.30",
+    "expo": "58.1.0",
+    "expo-asset": "58.0.21",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.3",
+    "expo-dev-client": "58.0.22",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
+    "expo-image-picker": "~58.0.10",
+    "expo-linking": "~58.0.17",
+    "expo-local-authentication": "58.0.3",
+    "expo-network": "~58.0.6",
+    "expo-secure-store": "~58.0.4",
+    "expo-video": "~58.0.14",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-svg": "15.16.0"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.16",
+    "@types/react": "19.3.3",
+    "typescript": "6.0.3"
+  }
+}

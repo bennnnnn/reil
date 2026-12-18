@@ -1,0 +1,16 @@
+{
+  "name": "@veil/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "migrate": "node --env-file-if-exists=.env server.mjs --migrate"
+  },
+  "dependencies": {
+    "@better-auth/expo": "1.7.30",
+    "better-auth": "1.7.30",
+    "nodemailer": "10.6.7",
+    "pg": "8.23.1"
+  }
+}
