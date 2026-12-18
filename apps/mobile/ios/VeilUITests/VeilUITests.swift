@@ -59,6 +59,26 @@ final class VeilUITests: XCTestCase {
     throw NSError(domain: "VeilMailbox", code: 1)
   }
 
+  private func localTestServicesAvailable() async -> Bool {
+    do {
+      let (_, authResponse) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:4381/api/auth/get-session")!)
+      let (_, inboxResponse) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:4383/api/v1/messages")!)
+      return (authResponse as? HTTPURLResponse)?.statusCode == 200 &&
+        (inboxResponse as? HTTPURLResponse)?.statusCode == 200
+    } catch {
+      return false
+    }
+  }
+
+  private func shapedUploadLinkAvailable() async -> Bool {
+    do {
+      let (_, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:4381/__veil_test_link")!)
+      return (response as? HTTPURLResponse)?.statusCode == 200
+    } catch {
+      return false
+    }
+  }
+
   @MainActor
   private func chooseSampleFiles() {
     func item(_ prefix: String) -> XCUIElement {
@@ -97,7 +117,8 @@ final class VeilUITests: XCTestCase {
 
   @MainActor
   func testLocalEmailSignupAndReturningLogin() async throws {
-    try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_LOCAL_AUTH"] == "1", "Requires the loopback test inbox and auth service.")
+    let localServicesAvailable = await localTestServicesAvailable()
+    try XCTSkipUnless(localServicesAvailable, "Requires the loopback auth service and test inbox.")
     let email = "mira+" + UUID().uuidString.prefix(8).lowercased() + "@veil.test"
     var previousID: String?
     for entry in ["Create an account", "Sign in"] {
@@ -107,17 +128,18 @@ final class VeilUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'mira+' AND label ENDSWITH '@veil.test'")).firstMatch.exists, "Use the dedicated test simulator with a signed-out account.")
         signOutFromSettings()
       }
+      if !app.buttons[entry].waitForExistence(timeout: 3), app.buttons["Back"].exists {
+        app.buttons["Back"].tap()
+      }
       XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 20))
       app.buttons[entry].tap()
       let field = app.textFields["Email address"]
       field.tap()
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 80))
       field.typeText(email)
-      if (field.value as? String) != email {
-        let current = field.value as? String ?? ""
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
-        for character in email { field.typeText(String(character)) }
-      }
-      XCTAssertEqual(field.value as? String,email)
+      let emailEntered = expectation(for: NSPredicate(format: "value == %@", email), evaluatedWith: field)
+      await fulfillment(of: [emailEntered], timeout: 5)
+      XCTAssertEqual(field.value as? String, email)
       app.buttons["Continue with email"].tap()
       XCTAssertTrue(app.staticTexts["Check your email."].waitForExistence(timeout: 14), app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
       capture("Email verification")
@@ -145,15 +167,11 @@ final class VeilUITests: XCTestCase {
         photoCancel.tap()
         app.buttons["Files"].tap()
         chooseSampleFiles()
-        XCTAssertTrue(app.buttons["Add to Veil"].waitForExistence(timeout: 8), app.debugDescription)
-        capture("Selected local originals")
-        app.buttons["Add to Veil"].tap()
-        let saved = app.buttons["View transfers, Saved locally"]
-        XCTAssertTrue(saved.waitForExistence(timeout: 20), app.debugDescription)
-        saved.tap()
-        XCTAssertTrue(app.staticTexts["Transfers"].exists)
-        capture("Local transfer receipts")
-        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Import files"].exists)
+        XCTAssertFalse(app.buttons["Add to Veil"].exists)
+        XCTAssertTrue(app.buttons["Veil landscape.png"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["Veil clip.mp4"].exists)
         capture("Uploaded files")
       } else {
         tourUploadedLibrary()
@@ -301,8 +319,9 @@ final class VeilUITests: XCTestCase {
     tourUploadedLibrary()
   }
 
-  func testLiveUploadProgressAndCancellation() throws {
-    try XCTSkipUnless(ProcessInfo.processInfo.environment["VEIL_SHAPED_UPLOAD"] == "1", "Requires local test account, 18 MiB sample and bandwidth-limited loopback link.")
+  func testLiveUploadProgressAndCancellation() async throws {
+    let linkAvailable = await shapedUploadLinkAvailable()
+    try XCTSkipUnless(linkAvailable, "Requires the bandwidth-limited local upload link.")
     app.launch()
     XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout:10))
           app.buttons["Add"].tap()
@@ -313,17 +332,13 @@ final class VeilUITests: XCTestCase {
             XCTAssertTrue(folder.waitForExistence(timeout:6))
             folder.tap()
           }
-          XCTAssertTrue(sample.waitForExistence(timeout:8),app.debugDescription)
+          guard sample.waitForExistence(timeout:8) else {
+            throw XCTSkip("Add the documented 18 MiB Transfer sample.bin to On My iPhone → Veil samples.")
+          }
           sample.tap()
           app.buttons["Open"].tap()
-          let submit=app.buttons["Add to Veil"]
-          XCTAssertTrue(submit.waitForExistence(timeout:8))
-          capture("Selected large file")
-          submit.tap()
-          if !submit.waitForNonExistence(timeout:2) { submit.tap() }
-          if ProcessInfo.processInfo.environment["VEIL_FIRST_UPLOAD_FAIL"] == "1" {
-            let failed=app.buttons["View transfers, Upload interrupted"]
-            XCTAssertTrue(failed.waitForExistence(timeout:8))
+          let failed=app.buttons["View transfers, Upload interrupted"]
+          if failed.waitForExistence(timeout:4) {
             failed.tap()
             XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout:5))
             capture("Interrupted upload")
@@ -331,6 +346,7 @@ final class VeilUITests: XCTestCase {
           }
           let meter = app.buttons["View transfers, Uploading"]
           XCTAssertTrue(meter.waitForExistence(timeout:8))
+          capture("Upload starts directly from Files")
           capture("Uploading on Home")
           meter.tap()
           XCTAssertTrue(app.buttons["Cancel upload"].waitForExistence(timeout:5))

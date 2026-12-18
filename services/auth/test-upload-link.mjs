@@ -3,6 +3,11 @@ import http from 'node:http';
 import { Transform } from 'node:stream';
 let rejectNextSample = process.env.VEIL_FIRST_UPLOAD_FAIL === '1';
 const server = http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/__veil_test_link') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end('{"service":"veil-local-upload-test-link"}');
+    return;
+  }
   if (
     rejectNextSample &&
     req.method === 'POST' &&

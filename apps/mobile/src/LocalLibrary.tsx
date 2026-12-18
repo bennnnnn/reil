@@ -389,13 +389,14 @@ export function LocalLibrary({
                     <Icon name="folder" color={p.accent} size={19} />
                     <Text style={{ color: p.accent, fontWeight: '600' }}>Folders</Text>
                   </Pressable>
-                  <View
-                    accessible
-                    accessibilityLabel="App lock unavailable"
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={lockConfigured ? 'App lock settings' : 'Set up app lock'}
+                    onPress={() => nav('Settings')}
                     style={styles.headerAction}
                   >
-                    <Icon name="lock" size={19} color={p.muted} />
-                  </View>
+                    <Icon name="lock" size={19} color={lockConfigured ? p.accent : p.muted} />
+                  </Pressable>
                 </>
               )}
             </Header>

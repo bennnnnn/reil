@@ -32,7 +32,7 @@ export function Transfers({
   const p = usePalette();
   useEffect(() => {
     if (jobs.length && jobs.every((job) => job.state === 'Saved locally')) {
-      const timer = setTimeout(clear, 1400);
+      const timer = setTimeout(clear, 3000);
       return () => clearTimeout(timer);
     }
   }, [jobs, clear]);
