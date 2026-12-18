@@ -11,6 +11,13 @@ type RecoveryBridge = {
   stage(): Promise<string>;
   verify(): Promise<string>;
   pick?: () => Promise<string>;
+  storePendingCapture?: (source: string, owner: string, name: string) => Promise<{
+    uri: string; name: string; size: number; lastModified: number;
+  }>;
+  listPendingCaptures?: (owner: string) => Promise<Array<{
+    uri: string; name: string; size: number; lastModified: number;
+  }>>;
+  deletePendingCapture?: (owner: string, uri: string) => Promise<void>;
 };
 export const recovery = requireOptionalNativeModule<RecoveryBridge>('VeilRecovery');
 

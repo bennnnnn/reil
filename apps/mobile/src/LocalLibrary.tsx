@@ -14,6 +14,7 @@ import { Gallery } from './Gallery';
 import { endpoint, type Stored } from './libraryModel';
 import { Back, Header, Icon, type Glyph } from './Chrome';
 import { usePalette } from './theme';
+import { recovery } from './Recovery';
 
 type Folder = { id: string; name: string };
 type Asset = Picker.DocumentPickerAsset;
@@ -72,6 +73,7 @@ export function LocalLibrary({
   const controller = useRef<AbortController | null>(null);
   const target = useRef<string | null>(null);
   const copies = useRef<Asset[]>([]);
+  const pendingCaptureUris = useRef(new Set<string>());
   const owner = useRef('');
   const working = useRef(false);
   const alive = useRef(true);
@@ -107,6 +109,21 @@ export function LocalLibrary({
     void list().catch(() => {
       if (alive.current) setError('Couldn’t load your files. Try again.');
     });
+    void auth!.getSession().then(async (session) => {
+      if (session.data?.user.email !== email) return;
+      owner.current = session.data.user.id;
+      if (!recovery?.listPendingCaptures) return;
+      const pending = await recovery.listPendingCaptures(owner.current);
+      if (!alive.current || !pending.length) return;
+      const restored: Asset[] = pending.map((item) => ({
+        uri: item.uri, name: item.name, size: item.size, lastModified: item.lastModified,
+      }));
+      pendingCaptureUris.current = new Set(restored.map((item) => item.uri));
+      copies.current = restored;
+      setJobs(restored.map((item) => ({
+        uri: item.uri, name: item.name, bytes: item.size ?? 0, sent: 0, state: 'Interrupted',
+      })));
+    }).catch(() => {});
     return () => {
       alive.current = false;
       controller.current?.abort();
@@ -177,6 +194,10 @@ export function LocalLibrary({
     setBusy(true);
     setError('');
     try {
+      const session = await auth!.getSession();
+      if (session.data?.user.email !== email) throw new Error('Your session changed. Sign in again.');
+      owner.current = session.data.user.id;
+      if (!recovery?.storePendingCapture) throw new Error('Protected camera capture is unavailable.');
       const permission = await Media.requestCameraPermissionsAsync();
       if (!permission.granted) throw new Error('Allow camera access to capture into Veil.');
       const result = await Media.launchCameraAsync({
@@ -185,16 +206,23 @@ export function LocalLibrary({
         videoMaxDuration: 60,
       });
       if (result.canceled) return;
-      const selected: Asset[] = result.assets.map((a) => ({
+      const captures = result.assets.map((a) => ({
         uri: a.uri,
         name: a.fileName || 'Veil capture.' + (video ? 'mp4' : 'jpg'),
         size: a.fileSize,
         lastModified: Date.now(),
       }));
-      if (selected.some((a) => (a.size ?? new File(a.uri).size) > limit)) {
-        discardCopies(selected);
+      if (captures.some((a) => (a.size ?? new File(a.uri).size) > limit)) {
+        discardCopies(captures);
         throw new Error('Choose captures up to 20 MiB each.');
       }
+      const selected: Asset[] = [];
+      for (const capture of captures) {
+        const saved = await recovery.storePendingCapture(capture.uri, owner.current, capture.name);
+        selected.push({ uri: saved.uri, name: saved.name, size: saved.size, lastModified: saved.lastModified });
+        pendingCaptureUris.current.add(saved.uri);
+      }
+      discardCopies(captures);
       discardCopies(copies.current);
       copies.current = selected;
       setPicked(selected);
@@ -282,9 +310,15 @@ export function LocalLibrary({
         const stored: Stored = JSON.parse(result.body);
         updateJob(current, { sent: stored.bytes, state: 'Saved locally' });
         copies.current = copies.current.filter((x) => x !== a);
+        if (pendingCaptureUris.current.has(a.uri)) {
+          try { await recovery?.deletePendingCapture?.(owner.current, a.uri); } catch { /* Keep the saved upload successful if local cleanup is unavailable. */ }
+          pendingCaptureUris.current.delete(a.uri);
+        }
         discardCopies([a]);
         if (alive.current)
-          setFiles((old) => [stored, ...(old ?? []).filter((f) => f.id !== stored.id)]);
+          setFiles((old) =>
+            old === null ? null : [stored, ...old.filter((f) => f.id !== stored.id)],
+          );
       }
     } catch {
       if (abort.signal.aborted) {
@@ -292,8 +326,15 @@ export function LocalLibrary({
           setJobs((old) =>
             old.map((j) => (j.state === 'Saved locally' ? j : { ...j, state: 'Cancelled' })),
           );
-        discardCopies(copies.current);
-        copies.current = [];
+        const retained = copies.current.filter((asset) => pendingCaptureUris.current.has(asset.uri));
+        const transient = copies.current.filter((asset) => !pendingCaptureUris.current.has(asset.uri));
+        discardCopies(transient);
+        copies.current = retained;
+        if (retained.length && alive.current)
+          setJobs((old) => old.map((job) =>
+            pendingCaptureUris.current.has(job.uri) && job.state !== 'Saved locally'
+              ? { ...job, state: 'Interrupted' } : job,
+          ));
       } else updateJob(current, { state: 'Interrupted' });
     } finally {
       controller.current = null;
@@ -312,8 +353,12 @@ export function LocalLibrary({
     setJobs((old) =>
       old.map((j) => (j.state === 'Saved locally' ? j : { ...j, state: 'Cancelled' })),
     );
-    discardCopies(copies.current);
-    copies.current = [];
+    const retained = copies.current.filter((asset) => pendingCaptureUris.current.has(asset.uri));
+    discardCopies(copies.current.filter((asset) => !pendingCaptureUris.current.has(asset.uri)));
+    copies.current = retained;
+    if (retained.length)
+      setJobs((old) => old.map((job) => pendingCaptureUris.current.has(job.uri)
+        ? { ...job, state: 'Interrupted' } : job));
   }
   function nav(next: typeof screen) {
     if (

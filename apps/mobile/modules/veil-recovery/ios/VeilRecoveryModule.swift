@@ -7,6 +7,15 @@ import UniformTypeIdentifiers
 public final class VeilRecoveryModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VeilRecovery")
+    AsyncFunction("storePendingCapture") { (source: String, owner: String, name: String) throws -> [String: Any] in
+      try PendingCapture.store(source: source, owner: owner, name: name)
+    }
+    AsyncFunction("listPendingCaptures") { (owner: String) throws -> [[String: Any]] in
+      try PendingCapture.list(owner: owner)
+    }
+    AsyncFunction("deletePendingCapture") { (owner: String, uri: String) throws in
+      try PendingCapture.delete(owner: owner, uri: uri)
+    }
 #if DEBUG || targetEnvironment(simulator)
     Constant("available") { true }
     Constant("openAtLaunch") { ProcessInfo.processInfo.arguments.contains("-VeilRecovery") }
@@ -88,6 +97,72 @@ public final class VeilRecoveryModule: Module {
 #if DEBUG || targetEnvironment(simulator)
   private var pickerDelegate: FixturePicker?
 #endif
+}
+
+private enum PendingCapture {
+  static let manager = FileManager.default
+
+  static func directory(owner: String) throws -> URL {
+    guard UUID(uuidString: owner) != nil else { throw NSError(domain: "VeilPendingCapture", code: 1) }
+    let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent("VeilPendingCaptures", isDirectory: true)
+    var destination = root.appendingPathComponent(owner, isDirectory: true)
+    try manager.createDirectory(at: destination, withIntermediateDirectories: true,
+                               attributes: [.protectionKey: FileProtectionType.complete])
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try destination.setResourceValues(values)
+    return destination
+  }
+
+  static func safeName(_ input: String) throws -> String {
+    let name = URL(fileURLWithPath: input).lastPathComponent
+    guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
+      throw NSError(domain: "VeilPendingCapture", code: 2)
+    }
+    return name
+  }
+
+  static func record(_ url: URL) throws -> [String: Any] {
+    let attributes = try manager.attributesOfItem(atPath: url.path)
+    guard let separator = url.lastPathComponent.range(of: "__") else {
+      throw NSError(domain: "VeilPendingCapture", code: 3)
+    }
+    let name = String(url.lastPathComponent[separator.upperBound...])
+    return ["uri": url.absoluteString, "name": name,
+            "size": attributes[.size] as? Int64 ?? 0,
+            "lastModified": ((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000]
+  }
+
+  static func store(source: String, owner: String, name: String) throws -> [String: Any] {
+    guard let sourceURL = URL(string: source), sourceURL.isFileURL else { throw NSError(domain: "VeilPendingCapture", code: 4) }
+    let filename = try safeName(name)
+    let dir = try directory(owner: owner)
+    let id = UUID().uuidString
+    let temporary = dir.appendingPathComponent("." + id + ".tmp")
+    let destination = dir.appendingPathComponent(id + "__" + filename)
+    try manager.copyItem(at: sourceURL, to: temporary)
+    try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
+    try manager.moveItem(at: temporary, to: destination)
+    return try record(destination)
+  }
+
+  static func list(owner: String) throws -> [[String: Any]] {
+    let dir = try directory(owner: owner)
+    return try manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+      .filter { $0.lastPathComponent.contains("__") }
+      .sorted { $0.lastPathComponent < $1.lastPathComponent }
+      .map(record)
+  }
+
+  static func delete(owner: String, uri: String) throws {
+    guard let url = URL(string: uri), url.isFileURL else { throw NSError(domain: "VeilPendingCapture", code: 5) }
+    let dir = try directory(owner: owner)
+    guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/") else {
+      throw NSError(domain: "VeilPendingCapture", code: 6)
+    }
+    if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+  }
 }
 
 #if DEBUG || targetEnvironment(simulator)

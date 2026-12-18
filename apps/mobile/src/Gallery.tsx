@@ -109,28 +109,37 @@ export function Gallery({
   }
   if (folder && !current.length)
     return (
-      <View style={styles.empty}>
-        <Text style={[styles.title, { color: p.text }]}>Empty folder</Text>
-        <Action primary label="Add files" onPress={add} />
-      </View>
+      <>
+        {transferStatus}
+        <View style={styles.empty}>
+          <Text style={[styles.title, { color: p.text }]}>Empty folder</Text>
+          <Action primary label="Add files" onPress={add} />
+        </View>
+      </>
     );
   if (!current.length && !query && !folder && !files.length)
     return (
-      <View style={styles.empty}>
-        <View style={styles.kinds}>
-          {(['photo', 'video', 'file'] as const).map((n) => (
-            <Icon key={n} name={n} color={p.muted} size={19} />
-          ))}
+      <>
+        <View style={{ paddingTop: 9 }}>
+          {transferStatus}
         </View>
-        <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>
-          No files yet
-        </Text>
-        <Action label="Add photos, videos or files" primary onPress={add} />
-      </View>
+        <View style={styles.empty}>
+          <View style={styles.kinds}>
+            {(['photo', 'video', 'file'] as const).map((n) => (
+              <Icon key={n} name={n} color={p.muted} size={19} />
+            ))}
+          </View>
+          <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>
+            No files yet
+          </Text>
+          <Action label="Add photos, videos or files" primary onPress={add} />
+        </View>
+      </>
     );
   const tile = Math.floor((width - 3 * (columns - 1)) / columns);
   return (
     <>
+      {folder && transferStatus}
       <ScrollView keyboardShouldPersistTaps="handled">
         {!folder && (
           <View style={styles.controls}>

@@ -23,7 +23,7 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
   useEffect(() => {
     let live = true;
     void SecureStore.getItemAsync(key).then(value => {
-      if (live) { setHash(value); onConfigured(!!value); setReady(true); }
+      if (live) { setHash(value); setLocked(!!value); onConfigured(!!value); setReady(true); }
     }).catch(() => { if (live) setReady(true); });
     return () => { live = false; };
   }, [key]);

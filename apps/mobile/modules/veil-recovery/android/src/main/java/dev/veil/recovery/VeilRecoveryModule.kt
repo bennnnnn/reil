@@ -12,6 +12,7 @@ import com.google.crypto.tink.streamingaead.StreamingAeadConfig
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.net.URI
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -38,7 +39,46 @@ class VeilRecoveryModule : Module() {
       check(enabled())
       verify(File(context.noBackupFilesDir, "veil-fixture-pair"))
     }
+    AsyncFunction("storePendingCapture") { source: String, owner: String, name: String ->
+      val directory = pendingDirectory(owner)
+      val safeName = File(name).name.also { require(it.isNotBlank() && it != "." && it != "..") }
+      val id = UUID.randomUUID().toString()
+      val temporary = File(directory, ".$id.tmp")
+      val destination = File(directory, "${id}__$safeName")
+      val input = if (source.startsWith("content://")) {
+        requireNotNull(context.contentResolver.openInputStream(android.net.Uri.parse(source)))
+      } else {
+        val sourceFile = File(URI(source))
+        require(sourceFile.isFile)
+        sourceFile.inputStream()
+      }
+      input.use { inputStream -> temporary.outputStream().use { inputStream.copyTo(it) } }
+      check(temporary.renameTo(destination))
+      pendingRecord(destination)
+    }
+    AsyncFunction("listPendingCaptures") { owner: String ->
+      pendingDirectory(owner).listFiles().orEmpty().filter { it.isFile && it.name.contains("__") }
+        .sortedBy { it.name }.map { pendingRecord(it) }
+    }
+    AsyncFunction("deletePendingCapture") { owner: String, uri: String ->
+      val directory = pendingDirectory(owner).canonicalFile
+      val target = File(URI(uri)).canonicalFile
+      require(target.parentFile == directory && target.name.contains("__"))
+      if (target.exists()) check(target.delete())
+    }
   }
+
+  private fun pendingDirectory(owner: String): File {
+    val id = UUID.fromString(owner).toString()
+    return File(context.noBackupFilesDir, "veil-pending/$id").also { check(it.isDirectory || it.mkdirs()) }
+  }
+
+  private fun pendingRecord(file: File) = mapOf(
+    "uri" to android.net.Uri.fromFile(file).toString(),
+    "name" to file.name.substringAfter("__"),
+    "size" to file.length(),
+    "lastModified" to file.lastModified()
+  )
 
   // The separators and ASCII fields are fixed for this local synthetic profile.
   private fun binding(version: UUID, item: Fixture) =
