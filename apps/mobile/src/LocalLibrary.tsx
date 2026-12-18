@@ -65,8 +65,10 @@ export function LocalLibrary({
   const [transfers, setTransfers] = useState(false);
   const [trash, setTrash] = useState<Stored[]>([]);
   const [sessions, setSessions] = useState<{ current: boolean; createdAt: string }[]>([]);
-  const [source, setSource] = useState<'Photos & videos' | 'Choose files' | 'Camera'>('Choose files');
-  const [cameraChoice,setCameraChoice]=useState(false);
+  const [source, setSource] = useState<'Photos & videos' | 'Choose files' | 'Camera'>(
+    'Choose files',
+  );
+  const [cameraChoice, setCameraChoice] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const target = useRef<string | null>(null);
   const copies = useRef<Asset[]>([]);
@@ -160,6 +162,8 @@ export function LocalLibrary({
       copies.current = selected;
       setPicked(selected);
       setSource(photos ? 'Photos & videos' : 'Choose files');
+      setScreen('Home');
+      setTimeout(() => void upload(), 0);
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t open Files.');
     } finally {
@@ -167,20 +171,43 @@ export function LocalLibrary({
       if (alive.current) setBusy(false);
     }
   }
-  async function chooseCamera(video:boolean) {
-    if(working.current)return;
-    working.current=true;setBusy(true);setError('');
+  async function chooseCamera(video: boolean) {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    setError('');
     try {
-      const permission=await Media.requestCameraPermissionsAsync();
-      if(!permission.granted)throw new Error('Allow camera access to capture into Veil.');
-      const result=await Media.launchCameraAsync({mediaTypes:video?['videos']:['images'],quality:1,videoMaxDuration:60});
-      if(result.canceled)return;
-      const selected:Asset[]=result.assets.map(a=>({uri:a.uri,name:a.fileName||('Veil capture.'+(video?'mp4':'jpg')),size:a.fileSize,lastModified:Date.now()}));
-      if(selected.some(a=>(a.size??new File(a.uri).size)>limit)){discardCopies(selected);throw new Error('Choose captures up to 20 MiB each.');}
-      discardCopies(copies.current);copies.current=selected;setPicked(selected);setSource('Camera');setCameraChoice(false);
-    } catch(e) {
-      if(alive.current)setError(e instanceof Error?e.message:'Couldn’t open the camera.');
-    } finally {working.current=false;if(alive.current)setBusy(false);}
+      const permission = await Media.requestCameraPermissionsAsync();
+      if (!permission.granted) throw new Error('Allow camera access to capture into Veil.');
+      const result = await Media.launchCameraAsync({
+        mediaTypes: video ? ['videos'] : ['images'],
+        quality: 1,
+        videoMaxDuration: 60,
+      });
+      if (result.canceled) return;
+      const selected: Asset[] = result.assets.map((a) => ({
+        uri: a.uri,
+        name: a.fileName || 'Veil capture.' + (video ? 'mp4' : 'jpg'),
+        size: a.fileSize,
+        lastModified: Date.now(),
+      }));
+      if (selected.some((a) => (a.size ?? new File(a.uri).size) > limit)) {
+        discardCopies(selected);
+        throw new Error('Choose captures up to 20 MiB each.');
+      }
+      discardCopies(copies.current);
+      copies.current = selected;
+      setPicked(selected);
+      setSource('Camera');
+      setCameraChoice(false);
+      setScreen('Home');
+      setTimeout(() => void upload(), 0);
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t open the camera.');
+    } finally {
+      working.current = false;
+      if (alive.current) setBusy(false);
+    }
   }
   async function mutate(
     id: string,
@@ -339,356 +366,345 @@ export function LocalLibrary({
       setBusy(false);
     }
   }
-  const showSources = screen === 'Add' && !picked.length;
-  const gallery = screen === 'Home' || screen === 'Add';
+  const showSources = screen === 'Add' && !busy;
+  const gallery = screen === 'Home';
   return (
-    <AppLock owner={email} enrollRequest={lockRequest} onConfigured={setLockConfigured}><View style={{ flex: 1 }}>
-      <View
-        style={{ flex: 1 }}
-        accessibilityElementsHidden={showSources}
-        importantForAccessibility={showSources ? 'no-hide-descendants' : 'auto'}
-      >
-        {gallery && !folder && (
-          <Header>
-            {gallery && !folder && (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Folders"
-                  onPress={() => nav('Folders')}
-                  style={styles.headerAction}
-                >
-                  <Icon name="folder" color={p.accent} size={19} />
-                  <Text style={{ color: p.accent, fontWeight: '600' }}>Folders</Text>
-                </Pressable>
-                <View
-                  accessible
-                  accessibilityLabel="App lock unavailable"
-                  style={styles.headerAction}
-                >
-                  <Icon name="lock" size={19} color={p.muted} />
-                </View>
-              </>
-            )}
-          </Header>
-        )}
-        <View style={{ flex: 1 }}>
-          {gallery && folder && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
-              <Back label="Back to Folders" onPress={() => nav('Folders')} />
-              <Text style={[styles.title, { flex: 1, color: p.text, marginTop: 0 }]}>
-                {folder.name}
-              </Text>
-            </View>
-          )}
-          {gallery && (
-            <Transfers
-              jobs={jobs}
-              open={transfers}
-              show={() => setTransfers(true)}
-              close={() => setTransfers(false)}
-              retry={() => void upload(true)}
-              cancel={cancelTransfer}
-              clear={() => {
-                setTransfers(false);
-                setJobs([]);
-              }}
-            />
-          )}
-          {gallery && files !== null && (
-            <Gallery
-              key={folder?.id || 'home'}
-              files={files}
-              folders={folders}
-              mutate={mutate}
-              newFolder={createFolder}
-              folder={folder}
-              cookie={credential}
-              add={() => nav('Add')}
-              openOptions={() => setOptions(true)}
-              options={options}
-              finishOptions={() => setOptions(false)}
-            />
-          )}
-          {gallery && files === null && !error && (
-            <Text style={{ padding: 18, color: p.muted }}>Loading your files…</Text>
-          )}
-          {screen === 'Settings' && (
-            <Settings
-              email={email}
-              lockConfigured={lockConfigured}
-              enrollLock={() => setLockRequest(value=>value+1)}
-              files={files}
-              trash={trash}
-              sessions={sessions}
-              restore={(id) => mutate(id, 'restore')}
-              logout={logout}
-              home={() => nav('Home')}
-            />
-          )}
-          {screen === 'Folders' && (
-            <View style={{ flex: 1, paddingHorizontal: 18 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Back label="Back to Home" onPress={() => nav('Home')} />
-                <Text style={[styles.title, { flex: 1, color: p.text, marginTop: 0 }]}>
-                  Folders
-                </Text>
-                {!!folders.length && (
+    <AppLock owner={email} enrollRequest={lockRequest} onConfigured={setLockConfigured}>
+      <View style={{ flex: 1 }}>
+        <View
+          style={{ flex: 1 }}
+          accessibilityElementsHidden={showSources}
+          importantForAccessibility={showSources ? 'no-hide-descendants' : 'auto'}
+        >
+          {gallery && !folder && (
+            <Header>
+              {gallery && !folder && (
+                <>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="New folder"
+                    accessibilityLabel="Folders"
+                    onPress={() => nav('Folders')}
                     style={styles.headerAction}
-                    onPress={() => setFolderForm(true)}
                   >
-                    <Icon name="plus" color={p.accent} />
+                    <Icon name="folder" color={p.accent} size={19} />
+                    <Text style={{ color: p.accent, fontWeight: '600' }}>Folders</Text>
                   </Pressable>
+                  <View
+                    accessible
+                    accessibilityLabel="App lock unavailable"
+                    style={styles.headerAction}
+                  >
+                    <Icon name="lock" size={19} color={p.muted} />
+                  </View>
+                </>
+              )}
+            </Header>
+          )}
+          <View style={{ flex: 1 }}>
+            {gallery && folder && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
+                <Back label="Back to Folders" onPress={() => nav('Folders')} />
+                <Text style={[styles.title, { flex: 1, color: p.text, marginTop: 0 }]}>
+                  {folder.name}
+                </Text>
+              </View>
+            )}
+            {gallery && files !== null && (
+              <Gallery
+                key={folder?.id || 'home'}
+                files={files}
+                folders={folders}
+                mutate={mutate}
+                newFolder={createFolder}
+                transferStatus={
+                  <>
+                    <Transfers
+                      jobs={jobs}
+                      open={transfers}
+                      show={() => setTransfers(true)}
+                      close={() => setTransfers(false)}
+                      retry={() => void upload(true)}
+                      cancel={cancelTransfer}
+                      clear={() => {
+                        setTransfers(false);
+                        setJobs([]);
+                      }}
+                    />
+                  </>
+                }
+                folder={folder}
+                cookie={credential}
+                add={() => nav('Add')}
+                openOptions={() => setOptions(true)}
+                options={options}
+                finishOptions={() => setOptions(false)}
+              />
+            )}
+            {gallery && files === null && !error && (
+              <Text style={{ padding: 18, color: p.muted }}>Loading your files…</Text>
+            )}
+            {screen === 'Settings' && (
+              <Settings
+                email={email}
+                lockConfigured={lockConfigured}
+                enrollLock={() => setLockRequest((value) => value + 1)}
+                files={files}
+                trash={trash}
+                sessions={sessions}
+                restore={(id) => mutate(id, 'restore')}
+                logout={logout}
+                home={() => nav('Home')}
+              />
+            )}
+            {screen === 'Folders' && (
+              <View style={{ flex: 1, paddingHorizontal: 18 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Back label="Back to Home" onPress={() => nav('Home')} />
+                  <Text style={[styles.title, { flex: 1, color: p.text, marginTop: 0 }]}>
+                    Folders
+                  </Text>
+                  {!!folders.length && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="New folder"
+                      style={styles.headerAction}
+                      onPress={() => setFolderForm(true)}
+                    >
+                      <Icon name="plus" color={p.accent} />
+                    </Pressable>
+                  )}
+                </View>
+                {files === null ? (
+                  <Text style={{ color: p.muted }}>Loading your files…</Text>
+                ) : !folders.length ? (
+                  <View
+                    style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}
+                  >
+                    <Text style={[styles.title, { color: p.text }]}>No folders yet</Text>
+                    <Action primary label="New folder" onPress={() => setFolderForm(true)} />
+                  </View>
+                ) : (
+                  <ScrollView
+                    contentContainerStyle={{
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      paddingTop: 16,
+                    }}
+                  >
+                    {folders.map((f) => (
+                      <Pressable
+                        key={f.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={f.name}
+                        onPress={() => {
+                          setFolder(f);
+                          setScreen('Home');
+                        }}
+                        style={{ width: '33%', alignItems: 'center', padding: 6, gap: 8 }}
+                      >
+                        <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                          <Icon name="folder" size={60} color={p.accent} />
+                          <Text
+                            style={{
+                              position: 'absolute',
+                              color: p.text,
+                              top: 24,
+                              fontWeight: '600',
+                            }}
+                          >
+                            {files.filter((x) => x.folderId === f.id).length}
+                          </Text>
+                        </View>
+                        <Text style={{ color: p.text }}>{f.name}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+                {folderForm && (
+                  <Sheet
+                    title="New folder"
+                    close={() => {
+                      setFolderForm(false);
+                      setError('');
+                    }}
+                  >
+                    <TextInput
+                      accessibilityLabel="Folder name"
+                      placeholder="Folder name"
+                      defaultValue={folderName}
+                      autoCorrect={false}
+                      spellCheck={false}
+                      onChangeText={setFolderName}
+                      style={{
+                        color: p.text,
+                        padding: 14,
+                        backgroundColor: p.surface,
+                        borderRadius: 12,
+                      }}
+                    />
+                    <Action
+                      label="Create folder"
+                      primary
+                      disabled={!folderName.trim() || busy}
+                      onPress={() => void saveFolder()}
+                    />
+                    {!!error && <Text style={{ color: p.danger }}>{error}</Text>}
+                  </Sheet>
                 )}
               </View>
-              {files === null ? (
-                <Text style={{ color: p.muted }}>Loading your files…</Text>
-              ) : !folders.length ? (
-                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-                  <Text style={[styles.title, { color: p.text }]}>No folders yet</Text>
-                  <Action primary label="New folder" onPress={() => setFolderForm(true)} />
-                </View>
-              ) : (
-                <ScrollView
-                  contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingTop: 16 }}
+            )}
+            {!!(error || sessionError) && (
+              <Text accessibilityRole="alert" style={{ padding: 12, color: p.danger }}>
+                {error || sessionError}
+              </Text>
+            )}
+            {files === null && !!error && (
+              <TextAction
+                label="Reload files"
+                onPress={() => void list().catch(() => setError('Couldn’t load your files.'))}
+              />
+            )}
+          </View>
+          <View style={[styles.nav, { borderColor: p.line }]}>
+            {(['Home', 'Add', 'Settings'] as const).map((label, i) => {
+              const selected = label === screen || (label === 'Home' && screen === 'Folders');
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected }}
+                  disabled={busy && label === 'Add'}
+                  style={styles.tab}
+                  onPress={() => nav(label)}
                 >
-                  {folders.map((f) => (
-                    <Pressable
-                      key={f.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={f.name}
-                      onPress={() => {
-                        setFolder(f);
-                        setScreen('Home');
-                      }}
-                      style={{ width: '33%', alignItems: 'center', padding: 6, gap: 8 }}
-                    >
-                      <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                        <Icon name="folder" size={60} color={p.accent} />
-                        <Text
-                          style={{
-                            position: 'absolute',
-                            color: p.text,
-                            top: 24,
-                            fontWeight: '600',
-                          }}
-                        >
-                          {files.filter((x) => x.folderId === f.id).length}
-                        </Text>
-                      </View>
-                      <Text style={{ color: p.text }}>{f.name}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-              {folderForm && (
-                <Sheet
-                  title="New folder"
-                  close={() => {
-                    setFolderForm(false);
-                    setError('');
-                  }}
-                >
-                  <TextInput
-                    accessibilityLabel="Folder name"
-                    placeholder="Folder name"
-                    defaultValue={folderName} autoCorrect={false} spellCheck={false}
-                    onChangeText={setFolderName}
+                  <View
                     style={{
-                      color: p.text,
-                      padding: 14,
-                      backgroundColor: p.surface,
-                      borderRadius: 12,
+                      paddingVertical: 5,
+                      paddingHorizontal: 13,
+                      borderRadius: 13,
+                      backgroundColor: selected ? p.soft : 'transparent',
                     }}
-                  />
-                  <Action
-                    label="Create folder"
-                    primary
-                    disabled={!folderName.trim() || busy}
-                    onPress={() => void saveFolder()}
-                  />
-                  {!!error && <Text style={{ color: p.danger }}>{error}</Text>}
-                </Sheet>
-              )}
-            </View>
-          )}
-          {!!(error || sessionError) && (
-            <Text accessibilityRole="alert" style={{ padding: 12, color: p.danger }}>
-              {error || sessionError}
-            </Text>
-          )}
-          {files === null && !!error && (
-            <TextAction
-              label="Reload files"
-              onPress={() => void list().catch(() => setError('Couldn’t load your files.'))}
-            />
-          )}
+                  >
+                    <Icon
+                      name={(['grid', 'plus', 'settings'] as Glyph[])[i]}
+                      size={20}
+                      color={selected ? p.accent : p.muted}
+                    />
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: selected ? p.accent : p.muted,
+                      fontWeight: selected ? '600' : '400',
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-        <View style={[styles.nav, { borderColor: p.line }]}>
-          {(['Home', 'Add', 'Settings'] as const).map((label, i) => {
-            const selected = label === screen || (label === 'Home' && screen === 'Folders');
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityState={{ selected }}
-                disabled={busy && label === 'Add'}
-                style={styles.tab}
-                onPress={() => nav(label)}
+        {cameraChoice && (
+          <Sheet title="Camera" close={() => setCameraChoice(false)}>
+            <Action label="Photo" onPress={() => void chooseCamera(false)} />
+            <Action label="Video" onPress={() => void chooseCamera(true)} />
+          </Sheet>
+        )}
+        {showSources && (
+          <View
+            accessibilityViewIsModal
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: '#121b1865', justifyContent: 'flex-end' },
+            ]}
+          >
+            <Pressable
+              accessible={false}
+              disabled={busy}
+              style={{ flex: 1 }}
+              onPress={() => nav('Home')}
+            />
+            <View
+              style={{
+                backgroundColor: p.raised,
+                borderTopLeftRadius: 25,
+                borderTopRightRadius: 25,
+                paddingHorizontal: 21,
+                paddingBottom: 12,
+              }}
+            >
+              <View
+                style={{
+                  alignSelf: 'center',
+                  width: 32,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: p.line,
+                  marginTop: 9,
+                  marginBottom: 14,
+                }}
+              />
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  minHeight: 52,
+                }}
               >
-                <View
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.title, { color: p.text, marginTop: 0 }]}
+                >
+                  {folder ? 'Import to ' + folder.name : 'Import files'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close dialog"
+                  disabled={busy}
+                  onPress={() => nav('Home')}
+                  style={styles.headerAction}
+                >
+                  <Icon name="close" color={p.muted} />
+                </Pressable>
+              </View>
+              {(['Photos & videos', 'Files', 'Camera'] as const).map((label, i) => (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  disabled={busy}
+                  accessibilityState={{ disabled: busy }}
+                  onPress={() => (i === 2 ? setCameraChoice(true) : void choose(i === 0))}
                   style={{
-                    paddingVertical: 5,
-                    paddingHorizontal: 13,
-                    borderRadius: 13,
-                    backgroundColor: selected ? p.soft : 'transparent',
+                    minHeight: 53,
+                    flexDirection: 'row',
+                    gap: 14,
+                    alignItems: 'center',
+                    borderBottomWidth: i === 2 ? 0 : StyleSheet.hairlineWidth,
+                    borderColor: p.line,
+                    opacity: i === 2 ? 0.5 : 1,
                   }}
                 >
                   <Icon
-                    name={(['grid', 'plus', 'settings'] as Glyph[])[i]}
+                    name={(['photo', 'file', 'camera'] as Glyph[])[i]}
+                    color={p.muted}
                     size={20}
-                    color={selected ? p.accent : p.muted}
                   />
-                </View>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: selected ? p.accent : p.muted,
-                    fontWeight: selected ? '600' : '400',
-                  }}
-                >
-                  {label}
+                  <Text style={{ fontSize: 16, color: p.text }}>{label}</Text>
+                </Pressable>
+              ))}
+              {!!error && (
+                <Text accessibilityRole="alert" style={{ color: p.danger }}>
+                  {error}
                 </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-      {screen === 'Add' && !!picked.length && (
-        <Sheet title={source} close={() => nav('Home')}>
-          <View
-            style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 }}
-          >
-            <Text style={{ color: p.text, fontWeight: '600' }}>{picked.length} selected</Text>
-            <Text style={{ color: p.muted }}>
-              {byteSize(picked.reduce((n, f) => n + (f.size ?? new File(f.uri).size), 0))}
-            </Text>
-          </View>
-          {picked.map((a) => (
-            <Row
-              key={a.uri}
-              icon="file"
-              label={a.name}
-              detail={byteSize(a.size ?? new File(a.uri).size)}
-              selected
-            />
-          ))}
-          <Action primary label="Add to Veil" onPress={() => void upload()} />
-          <Text style={{ color: p.muted, fontSize: 14, lineHeight: 20 }}>
-            The original stays in its current location.
-          </Text>
-        </Sheet>
-      )}
-      {cameraChoice&&<Sheet title="Camera" close={()=>setCameraChoice(false)}>
-        <Action label="Photo" onPress={()=>void chooseCamera(false)}/>
-        <Action label="Video" onPress={()=>void chooseCamera(true)}/>
-      </Sheet>}
-      {showSources && (
-        <View
-          accessibilityViewIsModal
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: '#121b1865', justifyContent: 'flex-end' },
-          ]}
-        >
-          <Pressable
-            accessible={false}
-            disabled={busy}
-            style={{ flex: 1 }}
-            onPress={() => nav('Home')}
-          />
-          <View
-            style={{
-              backgroundColor: p.raised,
-              borderTopLeftRadius: 25,
-              borderTopRightRadius: 25,
-              paddingHorizontal: 21,
-              paddingBottom: 12,
-            }}
-          >
-            <View
-              style={{
-                alignSelf: 'center',
-                width: 32,
-                height: 4,
-                borderRadius: 2,
-                backgroundColor: p.line,
-                marginTop: 9,
-                marginBottom: 14,
-              }}
-            />
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                minHeight: 52,
-              }}
-            >
-              <Text
-                accessibilityRole="header"
-                style={[styles.title, { color: p.text, marginTop: 0 }]}
-              >
-                {folder ? 'Import to ' + folder.name : 'Import files'}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close dialog"
-                disabled={busy}
-                onPress={() => nav('Home')}
-                style={styles.headerAction}
-              >
-                <Icon name="close" color={p.muted} />
-              </Pressable>
+              )}
             </View>
-            {(['Photos & videos', 'Files', 'Camera'] as const).map((label, i) => (
-              <Pressable
-                key={label}
-                accessibilityRole="button"
-                disabled={busy}
-                accessibilityState={{ disabled: busy }}
-                onPress={() => i===2?setCameraChoice(true):void choose(i===0)}
-                style={{
-                  minHeight: 53,
-                  flexDirection: 'row',
-                  gap: 14,
-                  alignItems: 'center',
-                  borderBottomWidth: i === 2 ? 0 : StyleSheet.hairlineWidth,
-                  borderColor: p.line,
-                  opacity: i === 2 ? 0.5 : 1,
-                }}
-              >
-                <Icon
-                  name={(['photo', 'file', 'camera'] as Glyph[])[i]}
-                  color={p.muted}
-                  size={20}
-                />
-                <Text style={{ fontSize: 16, color: p.text }}>{label}</Text>
-              </Pressable>
-            ))}
-            {!!error && (
-              <Text accessibilityRole="alert" style={{ color: p.danger }}>
-                {error}
-              </Text>
-            )}
           </View>
-        </View>
-      )}
-    </View></AppLock>
+        )}
+      </View>
+    </AppLock>
   );
 }
 const styles = StyleSheet.create({

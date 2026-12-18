@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Icon } from './Chrome';
 import { Action } from './Action';
@@ -29,6 +30,12 @@ export function Transfers({
   clear: () => void;
 }) {
   const p = usePalette();
+  useEffect(() => {
+    if (jobs.length && jobs.every((job) => job.state === 'Saved locally')) {
+      const timer = setTimeout(clear, 1400);
+      return () => clearTimeout(timer);
+    }
+  }, [jobs, clear]);
   if (!jobs.length) return null;
   const failed = jobs.find((j) => j.state === 'Interrupted'),
     cancelled = jobs.some((j) => j.state === 'Cancelled');

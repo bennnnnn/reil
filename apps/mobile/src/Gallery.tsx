@@ -62,6 +62,7 @@ function Thumb({ file, cookie }: { file: Stored; cookie: string }) {
 }
 export function Gallery({
   files,
+  transferStatus,
   folders,
   mutate,
   newFolder,
@@ -73,6 +74,7 @@ export function Gallery({
   finishOptions,
 }: {
   files: Stored[];
+  transferStatus: React.ReactNode;
   folders: { id: string; name: string }[];
   mutate: (id: string, action: 'move' | 'trash', dest?: string | null) => Promise<void>;
   newFolder: (name: string) => Promise<{ id: string; name: string }>;
@@ -153,6 +155,7 @@ export function Gallery({
                 <Icon name="layout" color={p.muted} />
               </Pressable>
             </View>
+            {transferStatus}
             <View style={styles.filters}>
               {types.map((t) => (
                 <Pressable
