@@ -13,7 +13,7 @@ FetchContent_Declare(
   tink
   URL https://github.com/tink-crypto/tink-cc/archive/refs/tags/v3.0.0.tar.gz
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-  URL_HASH SHA256=b48727dbb7fbb5deefedf2683e01e97d674b5351c5c257f6a1d92acd511c03e7
+  URL_HASH SHA256=3f290953e7878cb9db144ea907d83c7161fef21a9f799d16ec480e043eac14a7
 )
 FetchContent_MakeAvailable(tink)
 
