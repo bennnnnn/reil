@@ -12,10 +12,10 @@ type RecoveryBridge = {
   verify(): Promise<string>;
   pick?: () => Promise<string>;
   storePendingCapture?: (source: string, owner: string, name: string) => Promise<{
-    uri: string; name: string; size: number; lastModified: number;
+    uri: string; name: string; size: number; lastModified: number; unstaged?: boolean;
   }>;
   listPendingCaptures?: (owner: string) => Promise<Array<{
-    uri: string; name: string; size: number; lastModified: number;
+    uri: string; name: string; size: number; lastModified: number; unstaged?: boolean;
   }>>;
   deletePendingCapture?: (owner: string, uri: string) => Promise<void>;
   markPendingCaptureUploaded?: (owner: string, uri: string, recordId: string) => Promise<void>;

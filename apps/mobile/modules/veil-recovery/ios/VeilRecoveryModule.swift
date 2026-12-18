@@ -104,6 +104,14 @@ public final class VeilRecoveryModule: Module {
 
 private enum PendingCapture {
   static let manager = FileManager.default
+  private struct ManifestItem: Codable {
+    var source: String
+    var destination: String
+    var name: String
+    var size: Int64
+    var lastModified: Double
+    var recordID: String?
+  }
 
   static func directory(owner: String) throws -> URL {
     guard UUID(uuidString: owner) != nil else { throw NSError(domain: "VeilPendingCapture", code: 1) }
@@ -126,6 +134,24 @@ private enum PendingCapture {
     return name
   }
 
+  static func manifestURL(_ dir: URL) -> URL { dir.appendingPathComponent(".manifest.json") }
+
+  private static func readManifest(_ dir: URL) throws -> [ManifestItem] {
+    let url = manifestURL(dir)
+    guard manager.fileExists(atPath: url.path) else { return [] }
+    return try JSONDecoder().decode([ManifestItem].self, from: Data(contentsOf: url))
+  }
+
+  private static func writeManifest(_ items: [ManifestItem], _ dir: URL) throws {
+    let url = manifestURL(dir)
+    try JSONEncoder().encode(items).write(to: url, options: [.completeFileProtection, .atomic])
+    try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    var protectedURL = url
+    try protectedURL.setResourceValues(values)
+  }
+
   static func record(_ url: URL) throws -> [String: Any] {
     let attributes = try manager.attributesOfItem(atPath: url.path)
     guard let separator = url.lastPathComponent.range(of: "__") else {
@@ -134,7 +160,8 @@ private enum PendingCapture {
     let name = String(url.lastPathComponent[separator.upperBound...])
     return ["uri": url.absoluteString, "name": name,
             "size": attributes[.size] as? Int64 ?? 0,
-            "lastModified": ((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000]
+            "lastModified": ((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000,
+            "unstaged": false]
   }
 
   static func store(source: String, owner: String, name: String) throws -> [String: Any] {
@@ -144,25 +171,56 @@ private enum PendingCapture {
     let id = UUID().uuidString
     let temporary = dir.appendingPathComponent("." + id + ".tmp")
     let destination = dir.appendingPathComponent(id + "__" + filename)
-    try manager.copyItem(at: sourceURL, to: temporary)
-    try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
-    try manager.moveItem(at: temporary, to: destination)
+    let sourceAttributes = try manager.attributesOfItem(atPath: sourceURL.path)
+    let item = ManifestItem(
+      source: sourceURL.absoluteString,
+      destination: destination.absoluteString,
+      name: filename,
+      size: sourceAttributes[.size] as? Int64 ?? 0,
+      lastModified: ((sourceAttributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000,
+      recordID: nil
+    )
+    var manifest = try readManifest(dir).filter { $0.source != item.source }
+    manifest.append(item)
+    try writeManifest(manifest, dir)
+    do {
+      try manager.copyItem(at: sourceURL, to: temporary)
+      try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: temporary.path)
+      try manager.moveItem(at: temporary, to: destination)
+    } catch {
+      return ["uri": sourceURL.absoluteString, "name": filename, "size": item.size,
+              "lastModified": item.lastModified, "unstaged": true]
+    }
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
     var protectedDestination = destination
     try protectedDestination.setResourceValues(values)
+    manifest = manifest.filter { $0.source != item.source }
+    try? writeManifest(manifest, dir)
     return try record(destination)
   }
 
   static func list(owner: String) throws -> [[String: Any]] {
     let dir = try directory(owner: owner)
-    return try manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+    let staged = try manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
       .filter {
         guard let id = captureID($0), $0.lastPathComponent.contains("__") else { return false }
         return !manager.fileExists(atPath: dir.appendingPathComponent("." + id + ".uploaded").path)
       }
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
       .map(record)
+    let stagedURIs = Set(staged.compactMap { $0["uri"] as? String })
+    let unstaged = try readManifest(dir).compactMap { item -> [String: Any]? in
+      guard item.recordID == nil else { return nil }
+      let target = URL(string: item.destination)!
+      if manager.fileExists(atPath: target.path) {
+        guard !stagedURIs.contains(item.destination) else { return nil }
+        return try record(target)
+      }
+      return ["uri": item.source, "name": item.name, "size": item.size,
+              "lastModified": item.lastModified, "unstaged": true]
+    }
+    return staged + unstaged
   }
 
   static func captureID(_ url: URL) -> String? {
@@ -174,6 +232,22 @@ private enum PendingCapture {
   static func delete(owner: String, uri: String) throws {
     guard let url = URL(string: uri), url.isFileURL else { throw NSError(domain: "VeilPendingCapture", code: 5) }
     let dir = try directory(owner: owner)
+    if let item = try readManifest(dir).first(where: { $0.source == uri }) {
+      let cache = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        .appendingPathComponent("ImagePicker", isDirectory: true)
+      guard url.standardizedFileURL.path.hasPrefix(cache.standardizedFileURL.path + "/") else {
+        throw NSError(domain: "VeilPendingCapture", code: 9)
+      }
+      if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+      try writeManifest(readManifest(dir).filter { $0.source != item.source }, dir)
+      return
+    }
+    let imagePickerCache = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      .appendingPathComponent("ImagePicker", isDirectory: true)
+    if url.standardizedFileURL.path.hasPrefix(imagePickerCache.standardizedFileURL.path + "/") {
+      if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+      return
+    }
     guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/") else {
       throw NSError(domain: "VeilPendingCapture", code: 6)
     }
@@ -181,9 +255,15 @@ private enum PendingCapture {
   }
 
   static func markUploaded(owner: String, uri: String, recordID: String) throws {
-    guard let url = URL(string: uri), url.isFileURL, !recordID.isEmpty,
-          let id = captureID(url) else { throw NSError(domain: "VeilPendingCapture", code: 7) }
+    guard let url = URL(string: uri), url.isFileURL, !recordID.isEmpty else { throw NSError(domain: "VeilPendingCapture", code: 7) }
     let dir = try directory(owner: owner)
+    if let index = try readManifest(dir).firstIndex(where: { $0.source == uri }) {
+      var manifest = try readManifest(dir)
+      manifest[index].recordID = recordID
+      try writeManifest(manifest, dir)
+      return
+    }
+    guard let id = captureID(url) else { throw NSError(domain: "VeilPendingCapture", code: 7) }
     guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/"),
           manager.fileExists(atPath: url.path) else { throw NSError(domain: "VeilPendingCapture", code: 8) }
     let temporary = dir.appendingPathComponent("." + id + ".uploaded.tmp")

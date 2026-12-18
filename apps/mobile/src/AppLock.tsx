@@ -55,8 +55,8 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
     return () => sub.remove();
   }, [hash, enroll]);
   useEffect(() => {
-    if (enrollRequest > 0) { setEnroll(1); setPin(''); setError(''); }
-  }, [enrollRequest]);
+    if (enrollRequest > 0) { setEnroll(hash ? 3 : 1); setPin(''); setError(''); }
+  }, [enrollRequest, hash]);
   useEffect(() => {
     void SecureStore.getItemAsync(key + '.bio').then(v => setBio(v === '1')).catch(() => {});
   }, [key]);
@@ -86,6 +86,15 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
     if (next.length !== 6) return;
     setPin('');
     const computed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, next + key);
+    if (enroll === 3 && computed === hash) {
+      try {
+        await SecureStore.deleteItemAsync(key + '.attempts');
+        await SecureStore.deleteItemAsync(key + '.cooldown-until');
+        setAttempts(0); setCooldown(0); setCooldownUntil(0);
+        setDraft(''); setEnroll(1); setError('');
+      } catch { setLoadError(true); }
+      return;
+    }
     if (enroll === 1) { setDraft(computed); setEnroll(2); return; }
     if (enroll === 2) {
       if (computed !== draft) { setEnroll(1); setError('PINs don’t match. Try again.'); return; }
@@ -163,7 +172,7 @@ export function AppLock({ owner, children, enrollRequest, onConfigured }: { owne
     {children}
     {enroll > 0 && <View style={{ position: 'absolute', inset: 0, justifyContent: 'center', padding: 24, backgroundColor: p.background, gap: 16 }}>
       <Text accessibilityRole="header" style={{ textAlign: 'center', fontSize: 23, color: p.text, fontWeight: '600' }}>
-        {enroll === 1 ? 'Choose a six-digit PIN' : 'Repeat your PIN'}
+        {enroll === 3 ? 'Enter your current PIN' : enroll === 1 ? 'Choose a six-digit PIN' : 'Repeat your PIN'}
       </Text>
       <Text style={{ textAlign: 'center', color: p.muted }}>{error || pin.replace(/./g, '●').padEnd(6, '○')}</Text>
       <PinPad pin={pin} digit={submitDigit} color={p.text} />

@@ -15,6 +15,8 @@ import java.io.File
 import java.net.URI
 import java.security.MessageDigest
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 private data class Fixture(val name: String, val bytes: Long, val sha256: String, val id: String)
 
@@ -45,32 +47,78 @@ class VeilRecoveryModule : Module() {
       val id = UUID.randomUUID().toString()
       val temporary = File(directory, ".$id.tmp")
       val destination = File(directory, "${id}__$safeName")
-      val input = if (source.startsWith("content://")) {
-        requireNotNull(context.contentResolver.openInputStream(android.net.Uri.parse(source)))
-      } else {
-        val sourceFile = File(URI(source))
-        require(sourceFile.isFile)
-        sourceFile.inputStream()
+      val sourceFile = File(URI(source))
+      require(sourceFile.isFile)
+      val item = JSONObject().put("source", source).put("destination", android.net.Uri.fromFile(destination).toString())
+        .put("name", safeName).put("size", sourceFile.length()).put("lastModified", sourceFile.lastModified())
+      val manifest = readPending(directory)
+      for (i in manifest.length() - 1 downTo 0) if (manifest.getJSONObject(i).optString("source") == source) manifest.remove(i)
+      manifest.put(item)
+      writePending(directory, manifest)
+      try {
+        sourceFile.inputStream().use { input -> temporary.outputStream().use { input.copyTo(it) } }
+        check(temporary.renameTo(destination))
+      } catch (_: Exception) {
+        return@AsyncFunction mapOf("uri" to source, "name" to safeName, "size" to sourceFile.length(),
+          "lastModified" to sourceFile.lastModified(), "unstaged" to true)
       }
-      input.use { inputStream -> temporary.outputStream().use { inputStream.copyTo(it) } }
-      check(temporary.renameTo(destination))
+      for (i in manifest.length() - 1 downTo 0) if (manifest.getJSONObject(i).optString("source") == source) manifest.remove(i)
+      runCatching { writePending(directory, manifest) }
       pendingRecord(destination)
     }
     AsyncFunction("listPendingCaptures") { owner: String ->
       val directory = pendingDirectory(owner)
-      directory.listFiles().orEmpty().filter {
-        it.isFile && it.name.contains("__") &&
-          !File(directory, ".${it.name.substringBefore("__")}.uploaded").exists()
-      }.sortedBy { it.name }.map { pendingRecord(it) }
+      val staged = directory.listFiles().orEmpty().filter {
+        it.isFile && it.name.contains("__") && !File(directory, ".${it.name.substringBefore("__")}.uploaded").exists()
+      }.sortedBy { it.name }
+      val stagedUris = staged.map { android.net.Uri.fromFile(it).toString() }.toSet()
+      val unstaged = (0 until readPending(directory).length()).mapNotNull { i ->
+        val row = readPending(directory).getJSONObject(i)
+        if (row.has("recordId")) return@mapNotNull null
+        val target = File(URI(row.getString("destination")))
+        if (target.isFile) {
+          if (row.getString("destination") in stagedUris) null else pendingRecord(target)
+        } else mapOf("uri" to row.getString("source"), "name" to row.getString("name"),
+          "size" to row.getLong("size"), "lastModified" to row.getLong("lastModified"), "unstaged" to true)
+      }
+      staged.map { pendingRecord(it) } + unstaged
     }
     AsyncFunction("deletePendingCapture") { owner: String, uri: String ->
       val directory = pendingDirectory(owner).canonicalFile
+      val manifest = readPending(directory)
+      for (i in 0 until manifest.length()) {
+        val row = manifest.getJSONObject(i)
+        if (row.optString("source") == uri) {
+          val source = File(URI(uri)).canonicalFile
+          val cache = File(context.cacheDir, "ImagePicker").canonicalFile
+          require(source.path.startsWith(cache.path + File.separator))
+          if (source.exists()) check(source.delete())
+          manifest.remove(i)
+          writePending(directory, manifest)
+          return@AsyncFunction
+        }
+      }
+      val imagePickerCache = File(context.cacheDir, "ImagePicker").canonicalFile
+      val cacheSource = File(URI(uri)).canonicalFile
+      if (cacheSource.path.startsWith(imagePickerCache.path + File.separator)) {
+        if (cacheSource.exists()) check(cacheSource.delete())
+        return@AsyncFunction
+      }
       val target = File(URI(uri)).canonicalFile
       require(target.parentFile == directory && target.name.contains("__"))
       if (target.exists()) check(target.delete())
     }
     AsyncFunction("markPendingCaptureUploaded") { owner: String, uri: String, recordId: String ->
       val directory = pendingDirectory(owner).canonicalFile
+      val manifest = readPending(directory)
+      for (i in 0 until manifest.length()) {
+        val row = manifest.getJSONObject(i)
+        if (row.optString("source") == uri) {
+          row.put("recordId", recordId)
+          writePending(directory, manifest)
+          return@AsyncFunction
+        }
+      }
       val target = File(URI(uri)).canonicalFile
       require(target.parentFile == directory && target.isFile && recordId.isNotBlank())
       val id = target.name.substringBefore("__")
@@ -87,11 +135,36 @@ class VeilRecoveryModule : Module() {
     return File(context.noBackupFilesDir, "veil-pending/$id").also { check(it.isDirectory || it.mkdirs()) }
   }
 
+  private fun readPending(directory: File): JSONArray {
+    val file = File(directory, ".manifest.json")
+    val previous = File(directory, ".manifest.previous")
+    return when {
+      file.isFile -> JSONArray(file.readText())
+      previous.isFile -> JSONArray(previous.readText())
+      else -> JSONArray()
+    }
+  }
+
+  private fun writePending(directory: File, value: JSONArray) {
+    val temporary = File(directory, ".manifest.tmp")
+    val destination = File(directory, ".manifest.json")
+    val previous = File(directory, ".manifest.previous")
+    temporary.writeText(value.toString())
+    if (previous.exists()) check(previous.delete())
+    if (destination.exists()) check(destination.renameTo(previous))
+    if (!temporary.renameTo(destination)) {
+      if (previous.exists()) previous.renameTo(destination)
+      error("Could not update pending capture records.")
+    }
+    previous.delete()
+  }
+
   private fun pendingRecord(file: File) = mapOf(
     "uri" to android.net.Uri.fromFile(file).toString(),
     "name" to file.name.substringAfter("__"),
     "size" to file.length(),
-    "lastModified" to file.lastModified()
+    "lastModified" to file.lastModified(),
+    "unstaged" to false
   )
 
   // The separators and ASCII fields are fixed for this local synthetic profile.

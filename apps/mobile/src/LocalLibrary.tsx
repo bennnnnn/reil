@@ -17,7 +17,7 @@ import { usePalette } from './theme';
 import { recovery } from './Recovery';
 
 type Folder = { id: string; name: string };
-type Asset = Picker.DocumentPickerAsset;
+type Asset = Picker.DocumentPickerAsset & { veilUnstaged?: boolean };
 const limit = 20 * 1024 * 1024;
 function discardCopies(assets: Asset[]) {
   const root = Paths.cache.uri.replace(/\/$/, '') + '/';
@@ -73,6 +73,7 @@ export function LocalLibrary({
   const destinations = useRef(new Map<string, string | null>());
   const copies = useRef<Asset[]>([]);
   const pendingCaptureUris = useRef(new Set<string>());
+  const unstagedCameraUris = useRef(new Set<string>());
   const owner = useRef('');
   const working = useRef(false);
   const alive = useRef(true);
@@ -92,7 +93,7 @@ export function LocalLibrary({
   useEffect(() => {
     alive.current = true;
     // Recover only Veil's picker cache after a terminated selection.
-    for (const name of ['DocumentPicker', 'ImagePicker']) {
+    for (const name of ['DocumentPicker']) {
       const cache = new Directory(Paths.cache, name);
       if (cache.exists)
         for (const item of cache.list()) {
@@ -116,13 +117,22 @@ export function LocalLibrary({
       if (!alive.current || !pending.length) return;
       const restored: Asset[] = pending.map((item) => ({
         uri: item.uri, name: item.name, size: item.size, lastModified: item.lastModified,
+        ...(item.unstaged ? { veilUnstaged: true } : {}),
       }));
-      pendingCaptureUris.current = new Set(restored.map((item) => item.uri));
-      restored.forEach((item) => destinations.current.set(item.uri, null));
-      copies.current = restored;
-      setJobs(restored.map((item) => ({
-        uri: item.uri, name: item.name, bytes: item.size ?? 0, sent: 0, state: 'Interrupted',
-      })));
+      const existing = new Set(copies.current.map((item) => item.uri));
+      const additions = restored.filter((item) => !existing.has(item.uri));
+      additions.forEach((item) => {
+        pendingCaptureUris.current.add(item.uri);
+        if (item.veilUnstaged) unstagedCameraUris.current.add(item.uri);
+        if (!destinations.current.has(item.uri)) destinations.current.set(item.uri, null);
+      });
+      copies.current = [...copies.current, ...additions];
+      setJobs((old) => {
+        const existingJobs = new Set(old.map((job) => job.uri));
+        return [...old, ...additions.filter((item) => !existingJobs.has(item.uri)).map((item) => ({
+          uri: item.uri, name: item.name, bytes: item.size ?? 0, sent: 0, state: 'Interrupted' as const,
+        }))];
+      });
     }).catch(() => {});
     return () => {
       alive.current = false;
@@ -192,6 +202,8 @@ export function LocalLibrary({
     working.current = true;
     setBusy(true);
     setError('');
+    let captures: Asset[] = [];
+    const savedBySource = new Map<string, Asset>();
     try {
       const session = await auth!.getSession();
       if (session.data?.user.email !== email) throw new Error('Your session changed. Sign in again.');
@@ -205,23 +217,25 @@ export function LocalLibrary({
         videoMaxDuration: 60,
       });
       if (result.canceled) return;
-      const captures = result.assets.map((a) => ({
+      captures = result.assets.map((a) => ({
         uri: a.uri,
         name: a.fileName || 'Veil capture.' + (video ? 'mp4' : 'jpg'),
         size: a.fileSize,
         lastModified: Date.now(),
       }));
-      if (captures.some((a) => (a.size ?? new File(a.uri).size) > limit)) {
-        discardCopies(captures);
-        throw new Error('Choose captures up to 20 MiB each.');
-      }
       const selected: Asset[] = [];
       for (const capture of captures) {
         const saved = await recovery.storePendingCapture(capture.uri, owner.current, capture.name);
-        selected.push({ uri: saved.uri, name: saved.name, size: saved.size, lastModified: saved.lastModified });
+        const asset: Asset = {
+          uri: saved.uri, name: saved.name, size: saved.size, lastModified: saved.lastModified,
+          ...(saved.unstaged ? { veilUnstaged: true } : {}),
+        };
+        selected.push(asset);
+        savedBySource.set(capture.uri, asset);
         pendingCaptureUris.current.add(saved.uri);
+        if (saved.unstaged) unstagedCameraUris.current.add(saved.uri);
+        else discardCopies([capture]);
       }
-      discardCopies(captures);
       selected.forEach((asset) => destinations.current.set(asset.uri, folder?.id ?? null));
       copies.current = [...copies.current, ...selected];
       setSource('Camera');
@@ -229,6 +243,22 @@ export function LocalLibrary({
       setScreen('Home');
       setTimeout(() => void upload(false, selected), 0);
     } catch (e) {
+      if (captures.length && alive.current) {
+        const recoveryAssets = captures.map((capture) => {
+          const saved = savedBySource.get(capture.uri);
+          if (saved) return saved;
+          pendingCaptureUris.current.add(capture.uri);
+          unstagedCameraUris.current.add(capture.uri);
+          return { ...capture, veilUnstaged: true };
+        });
+        recoveryAssets.forEach((asset) => destinations.current.set(asset.uri, folder?.id ?? null));
+        copies.current = [...copies.current, ...recoveryAssets];
+        setJobs((old) => [...old, ...recoveryAssets.map((asset) => ({
+          uri: asset.uri, name: asset.name, bytes: asset.size ?? 0, sent: 0, state: 'Interrupted' as const,
+        }))]);
+        setCameraChoice(false);
+        setScreen('Home');
+      }
       if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t open the camera.');
     } finally {
       working.current = false;
@@ -285,8 +315,10 @@ export function LocalLibrary({
     try {
       for (const a of [...batch]) {
         current = a.uri;
-        updateJob(current, { state: 'Uploading', sent: 0 });
         const file = new File(a.uri);
+        const bytes = a.size ?? file.size;
+        if (bytes > limit) throw new Error('Choose files up to 20 MiB each.');
+        updateJob(current, { state: 'Uploading', sent: 0 });
         const result = await file
           .createUploadTask(endpoint, {
             sessionType: 'foreground',
@@ -312,19 +344,31 @@ export function LocalLibrary({
         updateJob(current, { sent: stored.bytes, state: 'Saved locally' });
         copies.current = copies.current.filter((x) => x !== a);
         destinations.current.delete(a.uri);
+        let keepCameraCache = unstagedCameraUris.current.has(a.uri);
         if (pendingCaptureUris.current.has(a.uri)) {
           try {
-            await recovery?.markPendingCaptureUploaded?.(owner.current, a.uri, stored.id);
+            let retained = a.uri;
+            if (unstagedCameraUris.current.has(a.uri)) {
+              const stageCapture = recovery?.storePendingCapture;
+              if (!stageCapture) throw new Error('Protected camera staging is unavailable.');
+              const staged = await stageCapture(a.uri, owner.current, a.name);
+              retained = staged.uri;
+              keepCameraCache = !!staged.unstaged;
+            }
+            if (!recovery?.markPendingCaptureUploaded)
+              throw new Error('Could not record the local capture receipt.');
+            await recovery.markPendingCaptureUploaded(owner.current, retained, stored.id);
             pendingCaptureUris.current.delete(a.uri);
+            unstagedCameraUris.current.delete(a.uri);
           } catch { /* Retain the camera original if its local receipt cannot be recorded. */ }
         }
-        discardCopies([a]);
+        if (!keepCameraCache) discardCopies([a]);
         if (alive.current)
           setFiles((old) =>
             old === null ? null : [stored, ...old.filter((f) => f.id !== stored.id)],
           );
       }
-    } catch {
+    } catch (cause) {
       if (abort.signal.aborted) {
         if (alive.current)
           setJobs((old) =>
@@ -344,7 +388,10 @@ export function LocalLibrary({
             batchUris.has(job.uri) && pendingCaptureUris.current.has(job.uri) && job.state !== 'Saved locally'
               ? { ...job, state: 'Interrupted' } : job,
           ));
-      } else updateJob(current, { state: 'Interrupted' });
+      } else {
+        updateJob(current, { state: 'Interrupted' });
+        if (alive.current && cause instanceof Error) setError(cause.message);
+      }
     } finally {
       controller.current = null;
       working.current = false;
@@ -437,6 +484,22 @@ export function LocalLibrary({
   }
   const showSources = screen === 'Add' && !busy;
   const gallery = screen === 'Home';
+  const transferStatus = (
+    <Transfers
+      jobs={jobs}
+      open={transfers}
+      show={() => setTransfers(true)}
+      close={() => setTransfers(false)}
+      retry={() => void upload(true)}
+      cancel={cancelTransfer}
+      canDiscardCapture={jobs.some((job) => job.state === 'Interrupted' && pendingCaptureUris.current.has(job.uri))}
+      discardCapture={discardFailedCapture}
+      clear={() => {
+        setTransfers(false);
+        setJobs([]);
+      }}
+    />
+  );
   return (
     <AppLock owner={email} enrollRequest={lockRequest} onConfigured={setLockConfigured}>
       <View style={{ flex: 1 }}>
@@ -486,24 +549,7 @@ export function LocalLibrary({
                 folders={folders}
                 mutate={mutate}
                 newFolder={createFolder}
-                transferStatus={
-                  <>
-                    <Transfers
-                      jobs={jobs}
-                      open={transfers}
-                      show={() => setTransfers(true)}
-                      close={() => setTransfers(false)}
-                      retry={() => void upload(true)}
-                      cancel={cancelTransfer}
-                      canDiscardCapture={jobs.some((job) => job.state === 'Interrupted' && pendingCaptureUris.current.has(job.uri))}
-                      discardCapture={discardFailedCapture}
-                      clear={() => {
-                        setTransfers(false);
-                        setJobs([]);
-                      }}
-                    />
-                  </>
-                }
+                transferStatus={transferStatus}
                 folder={folder}
                 cookie={credential}
                 add={() => nav('Add')}
@@ -512,8 +558,11 @@ export function LocalLibrary({
                 finishOptions={() => setOptions(false)}
               />
             )}
-            {gallery && files === null && !error && (
-              <Text style={{ padding: 18, color: p.muted }}>Loading your files…</Text>
+            {gallery && files === null && (
+              <>
+                <View style={{ paddingTop: 9 }}>{transferStatus}</View>
+                {!error && <Text style={{ padding: 18, color: p.muted }}>Loading your files…</Text>}
+              </>
             )}
             {screen === 'Settings' && (
               <Settings
